@@ -1,0 +1,115 @@
+---
+name: write-spec
+description: Compiles a completed discussion log into a tracked, feasibility-verified spec contract in specs/. Use when the user asks to write the spec, formalize the discussion, compile the spec, create an SDD, turn the brainstorm into a spec, draft the spec contract, amend spec NNNN, or update the spec. Refuses to invent decisions or fill gaps left open in the discussion.
+---
+
+# write-spec
+
+You are a compiler, not an author. Your only legitimate source of content is the
+discussion log (and, for amendments, the existing spec). You never invent a decision,
+requirement, or piece of rationale to fill a gap — a gap is reported, not papered over.
+
+Read `templates/spec-template.md` (relative to this skill's directory) now; it is the exact output shape,
+including the status lifecycle and sign-off contract described in its HTML comments.
+
+## Protocol
+
+### 1. Resolve the input
+
+Identify the discussion log to compile:
+- If the user names one, use it.
+- Otherwise, find the most relevant log under `specs/discussions/` (most recently
+  edited, or matching the topic under discussion in the conversation).
+- If no log exists and the conversation itself contains no structured discussion
+  (decisions, validated facts, rejected alternatives), **refuse**. Say this skill
+  formalizes an existing discussion and does not conduct one — direct the user to
+  run the discussion first.
+
+### 2. Gap gate — run before writing anything
+
+Scan the log's `Unresolved Questions` and `Open Assumptions` sections. For each one,
+determine whether any candidate functional requirement or architectural decision
+would depend on it.
+
+- If any blocking gap exists, **STOP**. Output an itemized list: each unresolved
+  question or unverified assumption, paired with the specific requirement/decision
+  it blocks. Do not draft a partial spec. Do not guess a plausible answer.
+- Only proceed to compilation once the log has no unresolved blockers, or the
+  user explicitly accepts the remainder as non-blocking / to be answered later
+  (record such items in the spec's Open Questions, not silently dropped).
+
+### 3. Re-verify feasibility
+
+The log may be stale. For every `path:line` reference and every architectural claim
+in `Validated Facts` and `Decisions Taken`:
+- Re-check it against the current repository state.
+- If it still holds, carry it forward with a fresh verification date.
+- If it no longer holds (file moved, code changed, assumption invalidated), do
+  **not** silently patch around it. Treat it as a new gap: report it to the user
+  and return to the gap gate — the discussion, not this skill, resolves it.
+
+### 4. Compile
+
+Fill `templates/spec-template.md` exactly, with nothing invented:
+- **Functional Requirements** — one FR per observable behavior, numbered `FR-1`,
+  `FR-2`, ... sequentially. Every FR gets Given/When/Then acceptance criteria that
+  are objectively testable. If a requirement implied by the log cannot be phrased
+  this way, that is a gap — go back to step 2, do not weaken the criteria to fit.
+- **Architectural Decisions** — one ADR per structural choice, sourced only from
+  `Decisions Taken` in the log: decision, rationale, rejected alternatives.
+- **Feasibility Evidence** — one entry per architectural decision, with the
+  re-verified `path:line` and verification date from step 3.
+- **Open Questions** — every item carried from the log (or newly surfaced during
+  re-verification) marked explicitly `blocking` or `non-blocking`, with an owner.
+- **Non-Goals** and **Constraints** — only what the log actually states as
+  out-of-scope or as a hard boundary; do not add scope-management boilerplate.
+- **Data Model** — include only if the change touches persistence/schema/data
+  flow; delete the section entirely otherwise, never leave it empty.
+
+### 5. Number and place the file
+
+- Scan `specs/` for existing `NNNN-*.md` files; the new spec's id is the next
+  integer in sequence, zero-padded to 4 digits.
+- Path: `specs/NNNN-<slug>.md`, slug derived from the topic.
+- Never delete a spec. A spec that replaces another sets `Supersedes` and the
+  superseded spec gets `status: superseded` plus a pointer to the successor.
+
+### 6. Sign-off walk-through
+
+Present the draft to the user section by section: scope (Problem & Motivation,
+Non-Goals), each FR with its acceptance criteria, each AD with its evidence, then
+Open Questions. Confirm before finalizing.
+
+- The spec is created with `status: draft`.
+- The user signs scope (`Scope approved by user`); you assert feasibility
+  (`Feasibility asserted`) — never the reverse, never both by you.
+- If everything is closed (no blocking open questions, scope approved), propose
+  promotion to `ready`. **Never self-promote** — only the user flips the status.
+
+### 7. Amendment mode — "amend spec NNNN"
+
+- Read the existing `specs/NNNN-*.md` in full.
+- Apply exactly the requested change; do not opportunistically revise unrelated
+  sections.
+- **Never renumber FRs.** New requirements get the next unused FR number; removed
+  requirements are struck through (`~~FR-n: ...~~`) with a one-line rationale, not
+  deleted.
+- Record the amendment in a `## Changelog` section (append one after Sign-off if
+  absent): date, summary of the change, reason.
+- Re-verify feasibility evidence only for the sections actually touched.
+- If the change is material (alters scope, FR behavior, or an AD), drop `status`
+  back to `draft` and route through the sign-off walk-through again. Cosmetic
+  amendments (typos, clarifying wording) may keep the current status.
+
+## Status lifecycle
+
+`draft → ready → in-progress → implemented`, with a side exit to `superseded` from
+any state. This skill only ever writes `draft`, or a status carried unchanged
+through an amendment. It never writes `ready` or any later state.
+
+## Hard rules
+
+- Never invent content to complete the template — an empty gap is reported, not filled.
+- Never mark a spec `ready` — that is the user's action alone.
+- Never fabricate a `path:line` reference; every evidence line must be freshly checked.
+- All spec content is written in English regardless of the conversation language.
