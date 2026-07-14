@@ -4,7 +4,9 @@ The user signs scope; the compiling skill asserts feasibility with codebase evid
 Downstream plans are extracted from this document and reference FR ids: every
 requirement must be individually testable and traceable.
 Status lifecycle: draft → ready → in-progress → implemented → superseded.
-Only the user promotes draft → ready.
+Every status beyond draft is written by the user alone — skills only propose:
+draft → ready at sign-off; ready → in-progress when the first plan is extracted;
+in-progress → implemented once the Definition of Done is verified.
 -->
 
 # Spec {{NNNN}}: {{title}}
@@ -80,10 +82,15 @@ Only the user promotes draft → ready.
 ## Feasibility Evidence
 
 <!-- What makes this spec a contract rather than a wish list. Each architectural
-     decision is annotated with verified codebase evidence supporting it. Evidence is
-     re-verified at compile time — stale references invalidate the sign-off. -->
+     decision is annotated with verified codebase evidence supporting it. The anchor
+     (short hash of HEAD at check time) makes re-verification cheap: diff from the
+     anchor; an unchanged file carries forward, a changed one is re-read.
+     Drift triage: MECHANICAL drift (moved file, renamed symbol, shifted line — no
+     acceptance criterion, AD rationale, or constraint affected) is refreshed in place
+     and recorded in the Changelog, status unchanged. SEMANTIC drift invalidates the
+     sign-off and re-enters the gap gate. -->
 
-- **AD-1** — supported by: `{{path/to/file.py:123}}` — {{what the code shows}} (verified {{YYYY-MM-DD}})
+- **AD-1** — supported by: `{{path/to/file.py:123}}` — {{what the code shows}} (verified {{YYYY-MM-DD}} @ {{short-hash}})
 
 ## Open Questions
 

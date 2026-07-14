@@ -5,8 +5,9 @@ Mechanically enforces what can be enforced of the spec-template contract:
 required sections, testable Given/When/Then acceptance criteria, one
 feasibility-evidence entry per architectural decision, evidence `path:line`
 references that point at code which actually exists on disk, verification
-dates that are present and not in the future, status lifecycle values, and
-sign-off consistency with the status. It cannot judge whether the content is
+stamps (`verified YYYY-MM-DD @ <short-hash>`) whose date is not in the
+future and whose git anchor is diffed against HEAD to detect staleness,
+status lifecycle values, and sign-off consistency with the status. It cannot judge whether the content is
 faithful to the discussion log — that remains the compiling skill's burden —
 but it makes fabricated evidence and silently skipped sections detectable.
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -37,6 +39,9 @@ COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 PLACEHOLDER_RE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 GWT_RE = re.compile(r"\bgiven\b.+\bwhen\b.+\bthen\b", re.IGNORECASE)
 EVIDENCE_REF_RE = re.compile(r"`([^`\s]+?):(\d+)(?:-\d+)?`")
+VERIFIED_ANCHOR_RE = re.compile(
+    r"verified\s+(\d{4})-(\d{2})-(\d{2})\s*@\s*([0-9a-fA-F]{6,40})\b", re.IGNORECASE
+)
 VERIFIED_DATE_RE = re.compile(r"verified\s+(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
 
 VALID_STATUSES = ("draft", "ready", "in-progress", "implemented", "superseded")
@@ -217,14 +222,41 @@ def check_data_model(spec_text: str) -> list[Issue]:
     return []
 
 
+def check_anchor_staleness(anchor: str, path_str: str) -> Issue | None:
+    """WARN when a file changed since its anchor commit, or the anchor is unresolvable.
+
+    Uses ``git diff --quiet <anchor>..HEAD -- <path>``: exit 0 means the file
+    is unchanged since verification, exit 1 means it changed (the evidence may
+    be stale and needs a real re-verification). Any git failure — not a repo,
+    unknown hash, git missing — degrades to a WARNING about the anchor, never
+    an ERROR: staleness detection is procedural; the existence checks are the
+    hard contract.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "diff", "--quiet", f"{anchor}..HEAD", "--", path_str],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return Issue("WARNING", f"could not run git to check evidence anchor {anchor} for {path_str}")
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return Issue("WARNING", f"evidence anchor is stale: {path_str} changed since {anchor} — re-verify")
+    return Issue("WARNING", f"could not resolve evidence anchor {anchor} for {path_str}")
+
+
 def check_feasibility_evidence(section: str, ad_ids: list[str]) -> list[Issue]:
     """Every AD must be evidenced; every evidence line must point at real code.
 
     An evidence line needs a backtick `path:line` reference whose file exists
     on disk (relative to cwd) with the line inside the file, and a
-    'verified YYYY-MM-DD' date that is not in the future. This is the
-    anti-fabrication check: a reference that cannot be resolved is an error,
-    not a formality.
+    'verified YYYY-MM-DD @ <short-hash>' stamp whose date is not in the
+    future. This is the anti-fabrication check: a reference that cannot be
+    resolved is an error, not a formality. The git anchor additionally lets
+    staleness be detected mechanically (see check_anchor_staleness).
     """
     issues: list[Issue] = []
     for ad_id in ad_ids:
@@ -238,17 +270,21 @@ def check_feasibility_evidence(section: str, ad_ids: list[str]) -> list[Issue]:
         refs = EVIDENCE_REF_RE.findall(stripped)
         if not refs:
             issues.append(Issue("ERROR", f"evidence entry has no `path:line` reference: {snippet(stripped)}"))
-        date_match = VERIFIED_DATE_RE.search(stripped)
-        if not date_match:
-            issues.append(Issue("ERROR", f"evidence entry has no 'verified YYYY-MM-DD' date: {snippet(stripped)}"))
+        anchor_match = VERIFIED_ANCHOR_RE.search(stripped)
+        if not anchor_match:
+            if VERIFIED_DATE_RE.search(stripped):
+                issues.append(Issue("ERROR", f"evidence entry has no git anchor ('verified YYYY-MM-DD @ <short-hash>'): {snippet(stripped)}"))
+            else:
+                issues.append(Issue("ERROR", f"evidence entry has no 'verified YYYY-MM-DD @ <short-hash>' stamp: {snippet(stripped)}"))
         else:
             try:
-                verified = date(*(int(g) for g in date_match.groups()))
+                verified = date(*(int(g) for g in anchor_match.groups()[:3]))
             except ValueError:
                 issues.append(Issue("ERROR", f"evidence entry has a malformed verification date: {snippet(stripped)}"))
             else:
                 if verified > date.today():
                     issues.append(Issue("ERROR", f"evidence verification date is in the future: {snippet(stripped)}"))
+        anchor = anchor_match.group(4) if anchor_match else None
         for path_str, line_no in refs:
             path = Path(path_str)
             if not path.is_file():
@@ -260,6 +296,11 @@ def check_feasibility_evidence(section: str, ad_ids: list[str]) -> list[Issue]:
                 continue
             if int(line_no) > line_count:
                 issues.append(Issue("ERROR", f"evidence reference {path_str}:{line_no} is beyond end of file ({line_count} lines)"))
+                continue
+            if anchor:
+                stale_issue = check_anchor_staleness(anchor, path_str)
+                if stale_issue:
+                    issues.append(stale_issue)
     return issues
 
 

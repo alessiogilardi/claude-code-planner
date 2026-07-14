@@ -25,10 +25,12 @@ prior sessions' entries are historical record.
 ## Validated Facts
 
 <!-- Claims about the codebase that were actually verified, with evidence.
-     A fact without a path:line reference and a verification date does not belong here —
-     put it under Open Assumptions instead. -->
+     A fact without a path:line reference and a dated, git-anchored verification does
+     not belong here — put it under Open Assumptions instead. The anchor (short hash of
+     HEAD at check time) makes later re-verification cheap: diff from the anchor instead
+     of re-reading the file. -->
 
-- {{fact}} — evidence: `{{path/to/file.py:123}}` (verified {{YYYY-MM-DD}})
+- {{fact}} — evidence: `{{path/to/file.py:123}}` (verified {{YYYY-MM-DD}} @ {{short-hash}})
 
 ## Open Assumptions
 

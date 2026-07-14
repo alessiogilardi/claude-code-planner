@@ -286,8 +286,12 @@ def check_traceability(trace_rows: list[TraceRow], tasks: list[Task]) -> list[Is
 
     for row in trace_rows:
         frs_in_table.add(row.fr_id)
-        if row.status.strip().lower().startswith("unplanned"):
+        status_normalized = row.status.strip().lower()
+        if status_normalized.startswith("unplanned"):
             issues.append(Issue("INFO", f"{row.fr_id} is unplanned: {row.status.strip()}"))
+            continue
+        if status_normalized.startswith("already satisfied"):
+            issues.append(Issue("INFO", f"{row.fr_id} is already satisfied: {row.status.strip()}"))
             continue
         if not row.tasks:
             issues.append(Issue("ERROR", f"{row.fr_id}: marked planned but lists no tasks in the traceability table"))
@@ -365,12 +369,12 @@ def check_placeholders_left(plan_text: str) -> list[Issue]:
 
 
 def check_spec_status(spec_text: str) -> list[Issue]:
-    """WARN when the spec's status is not 'ready'."""
+    """WARN when the spec's status is neither 'ready' nor 'in-progress'."""
     status = extract_table_field(spec_text, "Status")
     if status is None:
         return [Issue("WARNING", "could not determine spec status from its header table")]
-    if status.strip().lower() != "ready":
-        return [Issue("WARNING", f"spec status is '{status.strip()}', expected 'ready'")]
+    if status.strip().lower() not in ("ready", "in-progress"):
+        return [Issue("WARNING", f"spec status is '{status.strip()}', expected 'ready' or 'in-progress'")]
     return []
 
 

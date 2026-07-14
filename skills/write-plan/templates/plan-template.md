@@ -3,8 +3,9 @@ PLAN — derived artifact, disposable after implementation. Extracted from a spe
 in status "ready"; never edited to diverge from the spec (amend the spec, re-extract).
 The spec fixes behavior and structure; every decision this plan makes on its own
 (naming, signatures, decomposition) is confined to and recorded in Design Decisions.
-Written for an implementer that STOPS ON ANY AMBIGUITY (e.g. a python-developer agent
-or the implement-plan-tdd pipeline): every task must be executable without guessing.
+Written for an implementer that STOPS ON ANY AMBIGUITY — whichever implementer the
+target project's implementation instructions designate: every task must be executable
+without guessing.
 If a sentence could be read two ways, it is a defect in this document.
 -->
 
@@ -41,7 +42,7 @@ If a sentence could be read two ways, it is a defect in this document.
      If the plan required no such decision, write "None." — do not delete the section. -->
 
 ### PD-1: {{decision statement}}
-- **Constrained by:** {{FR-x / AD-y / convention — `path/to/file.py:123` (verified YYYY-MM-DD)}}
+- **Constrained by:** {{FR-x / AD-y / convention — `path/to/file.py:123` (verified YYYY-MM-DD @ short-hash)}}
 - **Alternatives:** {{option considered — why this one won | none material}}
 
 ## Tasks
@@ -112,10 +113,14 @@ If a sentence could be read two ways, it is a defect in this document.
 
 <!-- Bidirectional check: every in-scope FR is covered by at least one task; every task
      maps to an FR (or AD). FRs intentionally left out of this plan are listed as
-     unplanned with a reason — they are not forgotten, they are deferred. -->
+     unplanned with a reason — they are not forgotten, they are deferred. On
+     regeneration after partial implementation, FRs whose acceptance tests already
+     exist and pass are marked `already satisfied` with a verification stamp — they
+     need no new task. -->
 
 | FR | Tasks | Status |
 |---|---|---|
 | FR-1 | T-1, T-3 | planned |
 | FR-2 | T-2 | planned |
 | FR-3 | — | unplanned: {{reason / deferred to next plan}} |
+| FR-4 | — | already satisfied (verified {{YYYY-MM-DD}} @ {{short-hash}}) |
