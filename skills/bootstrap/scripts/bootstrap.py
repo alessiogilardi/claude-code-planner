@@ -32,7 +32,9 @@ from pathlib import Path
 
 START_PREFIX = "<!-- feature-planner:bootstrap:start"
 END_MARKER = "<!-- feature-planner:bootstrap:end -->"
-TEMPLATE_PATH = Path(__file__).resolve().parent.parent / "templates" / "claude-md-section.md"
+TEMPLATE_PATH = (
+    Path(__file__).resolve().parent.parent / "templates" / "claude-md-section.md"
+)
 
 
 def find_marker_line(lines: list[str], predicate) -> int | None:
@@ -62,8 +64,10 @@ def main() -> int:
     end_idx = find_marker_line(lines, lambda l: l.strip() == END_MARKER)
 
     if start_idx is None and end_idx is None:
-        separator = "" if content == "" or content.endswith("\n\n") else (
-            "\n" if content.endswith("\n") else "\n\n"
+        separator = (
+            ""
+            if content == "" or content.endswith("\n\n")
+            else ("\n" if content.endswith("\n") else "\n\n")
         )
         new_content = content + separator + block
         target.write_text(new_content, encoding="utf-8")
@@ -72,7 +76,11 @@ def main() -> int:
 
     if start_idx is None or end_idx is None:
         found, missing = ("start", "end") if end_idx is None else ("end", "start")
-        line_no = (start_idx if start_idx is not None else end_idx) + 1
+        found_idx = start_idx if start_idx is not None else end_idx
+        assert (
+            found_idx is not None
+        )  # exactly one marker present (both-None returned above)
+        line_no = found_idx + 1
         print(
             f"[ERROR] {target} has the '{found}' marker (line {line_no}) but "
             f"not the '{missing}' marker. The managed block looks hand-edited "
