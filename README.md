@@ -1,4 +1,4 @@
-# feature-planner
+# claude-planner
 
 A Claude Code plugin for Spec-Driven Development (SDD): turn a fuzzy feature idea into a
 tracked spec contract, then extract an implementation plan precise enough that an

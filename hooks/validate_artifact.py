@@ -94,7 +94,9 @@ def resolve_source_spec(plan_path: Path, cwd: Path) -> Path | None:
     Returns the resolved spec path, or None if the field is absent, an
     unfilled placeholder, or points at a file that does not exist.
     """
-    match = SOURCE_SPEC_RE.search(plan_path.read_text(encoding="utf-8", errors="ignore"))
+    match = SOURCE_SPEC_RE.search(
+        plan_path.read_text(encoding="utf-8", errors="ignore")
+    )
     if not match:
         return None
     raw = match.group(1).strip()
@@ -143,7 +145,7 @@ def main() -> int:
         spec_path = resolve_source_spec(written, cwd)
         if spec_path is None:
             emit_context(
-                f"feature-planner: could not validate the plan '{rel}' — its "
+                f"claude-planner: could not validate the plan '{rel}' — its "
                 "'Source spec' header field is missing, an unfilled placeholder, "
                 "or points at a spec that does not exist. Fix the Source spec "
                 "reference so the plan can be validated against it."
@@ -152,12 +154,14 @@ def main() -> int:
         validator = root.joinpath(*PLAN_VALIDATOR)
         if not validator.is_file():
             return 0
-        spec_arg = spec_path.relative_to(cwd) if spec_path.is_relative_to(cwd) else spec_path
+        spec_arg = (
+            spec_path.relative_to(cwd) if spec_path.is_relative_to(cwd) else spec_path
+        )
         code, report = run_validator([str(validator), str(rel), str(spec_arg)], cwd)
 
     if code != 0:
         emit_context(
-            f"feature-planner: validation of '{rel}' found ERROR-level "
+            f"claude-planner: validation of '{rel}' found ERROR-level "
             f"contract violations. Fix them before presenting the artifact.\n\n"
             f"{report.strip()}"
         )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write or refresh the feature-planner pipeline section in a target CLAUDE.md.
+"""Write or refresh the claude-planner pipeline section in a target CLAUDE.md.
 
 Deterministic, not LLM-driven: the skill invokes this script rather than
 hand-editing the file, so the outcome does not depend on the model copying
@@ -30,8 +30,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-START_PREFIX = "<!-- feature-planner:bootstrap:start"
-END_MARKER = "<!-- feature-planner:bootstrap:end -->"
+START_PREFIX = "<!-- claude-planner:bootstrap:start"
+END_MARKER = "<!-- claude-planner:bootstrap:end -->"
 TEMPLATE_PATH = (
     Path(__file__).resolve().parent.parent / "templates" / "claude-md-section.md"
 )
@@ -71,7 +71,7 @@ def main() -> int:
         )
         new_content = content + separator + block
         target.write_text(new_content, encoding="utf-8")
-        print(f"[APPEND] {target} (feature-planner block added)")
+        print(f"[APPEND] {target} (claude-planner block added)")
         return 0
 
     if start_idx is None or end_idx is None:
@@ -100,7 +100,7 @@ def main() -> int:
 
     new_lines = lines[:start_idx] + [block] + lines[end_idx + 1 :]
     target.write_text("".join(new_lines), encoding="utf-8")
-    print(f"[REPLACE] {target} (feature-planner block updated)")
+    print(f"[REPLACE] {target} (claude-planner block updated)")
     return 0
 
 

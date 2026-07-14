@@ -1,7 +1,7 @@
-<!-- feature-planner:bootstrap:start (managed by the feature-planner plugin: do not hand-edit this block, edit skills/bootstrap/templates/claude-md-section.md in the plugin and re-run /bootstrap to refresh) -->
-## Spec-Driven Development (feature-planner plugin)
+<!-- claude-planner:bootstrap:start (managed by the claude-planner plugin: do not hand-edit this block, edit skills/bootstrap/templates/claude-md-section.md in the plugin and re-run /bootstrap to refresh) -->
+## Spec-Driven Development (claude-planner plugin)
 
-This repository uses the `feature-planner` plugin for Spec-Driven Development.
+This repository uses the `claude-planner` plugin for Spec-Driven Development.
 Prefer this pipeline over ad hoc planning for any non-trivial feature or change.
 
 ```
@@ -26,4 +26,4 @@ Rules when touching these artifacts:
   are struck through (`~~FR-n: ...~~`).
 - Every codebase claim in a spec or plan is backed by a verified `path:line`
   reference, not assumed.
-<!-- feature-planner:bootstrap:end -->
+<!-- claude-planner:bootstrap:end -->

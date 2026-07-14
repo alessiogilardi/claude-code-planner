@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-`feature-planner` — a Claude Code **plugin** (see `.claude-plugin/plugin.json`) implementing a Spec-Driven Development pipeline. There is no application code, build system, or dependency manifest; the deliverables are the skill definitions, their templates, and their Python scripts.
+`claude-planner` — a Claude Code **plugin** (see `.claude-plugin/plugin.json`) implementing a Spec-Driven Development pipeline. There is no application code, build system, or dependency manifest; the deliverables are the skill definitions, their templates, and their Python scripts.
 
 Pipeline: `/brainstorm` → discussion log → `/write-spec` → spec → `/write-plan` → plan → (implementation, per the target project's own instructions) → `/close-plan` → verified DoD + spec `implemented`. The artifacts (`specs/`, `specs/discussions/`, `plans/`) are created in the **target repository** where the plugin runs, not in this repo.
 

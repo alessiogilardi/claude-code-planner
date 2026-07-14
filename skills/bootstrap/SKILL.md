@@ -1,7 +1,7 @@
 ---
 name: bootstrap
 description: >
-  Use when setting up the feature-planner plugin in a repository for the
+  Use when setting up the claude-planner plugin in a repository for the
   first time, when the user wants to make Claude aware of the SDD pipeline
   skills in this project's CLAUDE.md, or asks to bootstrap / initialize /
   document the plugin here. Writes or updates a marked section in the
@@ -16,7 +16,7 @@ description: >
 # Bootstrap
 
 One-time (but idempotent) setup step: make this repository's `CLAUDE.md`
-document the feature-planner pipeline, so both human contributors and future
+document the claude-planner pipeline, so both human contributors and future
 Claude sessions know the skills exist and when to reach for them.
 
 This skill does not hand-edit `CLAUDE.md` itself — the outcome must not
@@ -39,8 +39,8 @@ script that owns the write.
      exist yet (general project documentation is the built-in `init`
      skill's job, not this one's);
    - replaces the content between the
-     `<!-- feature-planner:bootstrap:start -->` /
-     `<!-- feature-planner:bootstrap:end -->` markers in place if both are
+     `<!-- claude-planner:bootstrap:start -->` /
+     `<!-- claude-planner:bootstrap:end -->` markers in place if both are
      present, touching nothing else in the file;
    - appends the block (separated by a blank line) if neither marker is
      present;
