@@ -42,11 +42,21 @@ would depend on it.
 
 The log may be stale. For every `path:line` reference and every architectural claim
 in `Validated Facts` and `Decisions Taken`:
-- Re-check it against the current repository state.
-- If it still holds, carry it forward with a fresh verification date.
-- If it no longer holds (file moved, code changed, assumption invalidated), do
-  **not** silently patch around it. Treat it as a new gap: report it to the user
-  and return to the gap gate — the discussion, not this skill, resolves it.
+- Diff from its anchor first: `git diff <anchor-hash>..HEAD -- <path>`. An
+  unchanged file carries the claim forward as-is — fresh date, new anchor
+  (`@ git rev-parse --short HEAD`) — without re-reading it. Only changed
+  files get truly re-verified.
+- If a changed reference still holds semantically, carry it forward with a
+  fresh verification date and anchor.
+- If it no longer holds, triage the drift:
+  - **Mechanical drift** — the file moved, the symbol was renamed, a line
+    shifted, and no requirement, decision rationale, or constraint is
+    affected: update the reference in place and note the correction. This is
+    not a gap.
+  - **Semantic drift** — the code's behavior or structure changed under a
+    decision or requirement: do **not** silently patch around it. Treat it as
+    a new gap: report it to the user and return to the gap gate — the
+    discussion, not this skill, resolves it.
 
 ### 4. Compile
 
@@ -102,6 +112,9 @@ Open Questions. Confirm before finalizing.
   (`Feasibility asserted`) — never the reverse, never both by you.
 - If everything is closed (no blocking open questions, scope approved), propose
   promotion to `ready`. **Never self-promote** — only the user flips the status.
+- Once the user has promoted the spec to `ready`, you may note that
+  `/write-plan` can extract an implementation plan from it. A hint, not a
+  handoff: never start that work yourself.
 
 ### 8. Amendment mode — "amend spec NNNN"
 
@@ -114,6 +127,12 @@ Open Questions. Confirm before finalizing.
 - Record the amendment in a `## Changelog` section (append one after Sign-off if
   absent): date, summary of the change, reason.
 - Re-verify feasibility evidence only for the sections actually touched.
+- **Mechanical-drift refresh is the fast path.** When the only change is
+  updating evidence for drift that alters no acceptance criterion, AD
+  rationale, or constraint (moved file, renamed symbol, shifted line):
+  update the references in place, record the refresh in the Changelog, and
+  keep the current status — no demotion to `draft`, no re-sign-off. Anything
+  beyond that is a material change and follows the rule below.
 - Re-run the validation gate (step 6) on the amended spec before presenting it.
 - If the change is material (alters scope, FR behavior, or an AD), drop `status`
   back to `draft` and route through the sign-off walk-through again. Cosmetic

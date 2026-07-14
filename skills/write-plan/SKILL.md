@@ -5,11 +5,12 @@ description: >
   from spec NNNN, plan the implementation of a feature, turn a spec into an
   executable task breakdown, or generate the next phase of an existing plan.
   Extracts a detailed, traceable implementation plan from a spec that is in
-  status ready — the spec is the sole source of truth for behavior and
-  structure; the plan is a derived, disposable artifact that adds only
-  bounded, recorded implementation-level design (naming, signatures, task
-  decomposition). Refuses extraction if the spec is
-  not ready or has blocking open questions, naming exactly what blocks it.
+  status ready (or in-progress, for later phases and regenerations) — the
+  spec is the sole source of truth for behavior and structure; the plan is a
+  derived, disposable artifact that adds only bounded, recorded
+  implementation-level design (naming, signatures, task decomposition).
+  Refuses extraction if the spec is in any other status or has blocking open
+  questions, naming exactly what blocks it.
   Produces or regenerates a plan at plans/NNNN-<slug>-plan.md in the target
   repository. Does not discuss requirements or scope tradeoffs — that belongs
   in the spec, not here.
@@ -17,8 +18,9 @@ description: >
 
 # Write Plan
 
-Extract an implementation plan from a `ready` spec. The spec is the sole
-source of truth for **what** must happen and for every structural choice
+Extract an implementation plan from a `ready` (or `in-progress`) spec. The
+spec is the sole source of truth for **what** must happen and for every
+structural choice
 (module boundaries, dependencies, data model). But a spec deliberately stops
 at observable behavior — bridging from there to executable tasks requires
 implementation-level design, and pretending otherwise only hides those
@@ -68,8 +70,9 @@ Locate the referenced spec (by id or slug) in `specs/`. Refuse extraction,
 naming exactly which condition fails, unless **all** hold:
 
 - The spec file exists.
-- Its **Status** is `ready` (not `draft`, `in-progress`, `implemented`, or
-  `superseded`).
+- Its **Status** is `ready` or `in-progress` (not `draft`, `implemented`, or
+  `superseded`). `ready` means first extraction; `in-progress` means a later
+  phase, or a regeneration while implementation is underway.
 - It has **zero blocking** open questions (`- [ ] **blocking**` entries in
   `Open Questions`).
 
@@ -95,12 +98,26 @@ file path, symbol, class, function signature, and API the plan is about to
 reference. A plan pointing at a function that no longer exists is exactly
 how an implementer commits errors it can't recover from on its own.
 
-- Re-verify the spec's **Feasibility Evidence**, don't just trust it — code
-  moves between spec sign-off and plan extraction.
+- Re-verify the spec's **Feasibility Evidence** from its anchors, don't just
+  trust it: `git diff <anchor-hash>..HEAD -- <path>` per reference. An
+  unchanged file carries forward without re-reading; a changed file gets
+  re-verified for real.
 - Note actual signatures, actual file locations, actual existing tests.
-- If evidence has gone stale (moved file, renamed symbol, deleted module),
-  stop and report it — that is a spec defect, not something to patch around
-  in the plan.
+- **Reconcile on regeneration.** If a plan for this spec/phase already
+  exists, check each candidate task's failing-test spec against the repo
+  before re-emitting it: when the test already exists and passes, that work
+  is done — record its FR in **Traceability** as
+  `already satisfied (verified YYYY-MM-DD @ <short-hash>)` instead of
+  planning it again. Only the remaining work becomes tasks.
+- If evidence has drifted, triage before stopping:
+  - **Mechanical drift** (moved file, renamed symbol, shifted line — no
+    acceptance criterion, AD rationale, or constraint affected): report it so
+    the spec's references get refreshed in place — a Changelog-only
+    amendment, no status change — then continue extraction against the
+    refreshed spec.
+  - **Semantic drift** (behavior or structure changed under a decision or
+    requirement): stop and report — that is a spec defect the discussion
+    must resolve, not something to patch around in the plan.
 
 ## 4. Extraction
 
@@ -164,9 +181,15 @@ full-scope plan; append a phase hint for partial scope, e.g.
 `0001-user-auth-phase1-plan.md`).
 
 Plans are disposable: if a plan for this spec/phase already exists,
-regenerate it wholesale. Never hand-edit an existing plan to work around a
-spec that has since changed — re-run extraction from the current spec
-instead.
+regenerate it wholesale (reconciling already-satisfied FRs — see the
+research pass). Never hand-edit an existing plan to work around a spec that
+has since changed — re-run extraction from the current spec instead.
 
-Do not suggest next tools, commands, or skills — this skill only knows its
-own input (a `ready` spec) and its own output (the plan file).
+If this is the first plan extracted from this spec (its status is still
+`ready`), suggest the user flip the spec to `in-progress` — never write it
+yourself.
+
+Once the plan passes the validation gate, you may note that it is ready to
+be implemented following the target project's implementation instructions —
+the target repository decides the method; never name a specific tool, agent,
+or pipeline. A hint, not a handoff: never start the implementation yourself.

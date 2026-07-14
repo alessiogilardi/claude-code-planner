@@ -8,8 +8,8 @@ description: >
   that treats every user claim as something to verify against the codebase,
   challenge with alternatives, or record as an explicit assumption. Produces or
   updates a discussion log at specs/discussions/<topic-slug>.md in the target
-  repository. Does not write specs or plans, and does not know about any
-  downstream tooling.
+  repository. Does not write specs or plans itself — it only facilitates and
+  records.
 ---
 
 # Brainstorm
@@ -25,7 +25,10 @@ verifies, and records.
    - **Exists** → this is a resume. Read it fully, summarize back to the user
      what's already decided, what's assumed, what's open, and pick up from the
      `Unresolved Questions` / `Session Log` sections. Append a new session
-     entry; never rewrite prior entries.
+     entry; never rewrite prior entries. Re-verify carried-over `Validated
+     Facts` from their anchors — `git diff <anchor>..HEAD -- <path>`: an
+     unchanged file carries the fact forward as-is; a changed file gets
+     re-checked for real before the fact is relied on again.
    - **Doesn't exist** → this is a new discussion. Create the file from
      `templates/discussion-log.md`, filling in the topic and start date. Follow
      that template's structure exactly — it is the frozen output contract of
@@ -53,7 +56,8 @@ Run this as a real discussion, not a form:
   or request the user makes about the code or the desired behavior, do exactly
   one of:
   1. **Verify it** — check the actual codebase and report the evidence as a
-     `path:line` reference.
+     `path:line` reference, dated and anchored to the current commit:
+     `verified YYYY-MM-DD @ <short-hash>` (`git rev-parse --short HEAD`).
   2. **Challenge it** — if it looks wrong, suboptimal, or underspecified,
      push back with a concrete alternative and the trade-off, don't just
      comply.
@@ -79,6 +83,13 @@ Run this as a real discussion, not a form:
   `clean-architecture` skill is available in this environment, invoke it when
   the decision concerns module boundaries or dependency direction — treat it
   as a soft dependency and proceed without it if it isn't available.
+- **Convergence checkpoint.** Roughly every 10 questions, or after two
+  consecutive turns that close no decision, stop probing: summarize what is
+  decided, what is assumed, and what is still open, then ask the user to pick
+  one — keep digging, park the session (write the Session Log entry and end),
+  or close the log (`Status: closed`) if nothing that matters remains open.
+  A discussion that has stopped closing decisions is done for today, not a
+  failure — but it must not wander on unbounded.
 
 ## Logging as you go
 
@@ -100,6 +111,8 @@ Before finishing:
 3. Report back to the user, in the conversation, an explicit summary of:
    decisions taken, assumptions still unverified, and questions still open.
 
-Do not suggest next tools, commands, or skills — this skill only knows its
-own input (the conversation and codebase) and its own output (the discussion
-log).
+End by stating the log's status plainly. If every question and assumption
+that matters is settled and the log's `Status` is `closed`, you may point
+out that `/write-spec` can compile it into a spec whenever the user wants.
+A downstream hint is a courtesy, not a handoff: never start that work
+yourself, and never pressure the user toward it.
