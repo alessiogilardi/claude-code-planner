@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Git pre-commit hook: reformats staged Python files with ruff, then
+# type-checks them with pyright. Type errors abort the commit.
+#
+# Enable once per clone with:
+#   git config core.hooksPath .githooks
+#
+# Tooling is resolved through `uvx` so it works with no pyproject.toml.
+# Bypass in an emergency with `git commit --no-verify`.
+set -uo pipefail
+
+# Collect staged Python files (Added/Copied/Modified — not Deleted).
+mapfile -t py_files < <(git diff --cached --name-only --diff-filter=ACM -- '*.py')
+[[ ${#py_files[@]} -eq 0 ]] && exit 0
+
+# Fail-open if the toolchain is unavailable: warn and skip rather than
+# block a commit on a machine without uv installed.
+if ! command -v uvx >/dev/null 2>&1; then
+  printf 'pre-commit: uvx not found on PATH — skipping ruff/pyright.\n' >&2
+  exit 0
+fi
+
+# Warn (do not clobber) when a staged file also has unstaged changes:
+# re-adding it after formatting would stage those unstaged hunks too.
+partial=()
+for f in "${py_files[@]}"; do
+  if ! git diff --quiet -- "$f"; then
+    partial+=("$f")
+  fi
+done
+if [[ ${#partial[@]} -gt 0 ]]; then
+  printf 'pre-commit: these files have unstaged changes; formatting will stage them in full:\n' >&2
+  printf '  %s\n' "${partial[@]}" >&2
+fi
+
+# 1. Reformat + autofix, then re-stage the results.
+uvx ruff check --fix "${py_files[@]}"
+uvx ruff format "${py_files[@]}"
+git add -- "${py_files[@]}"
+
+# 2. Type-check gate. Any pyright error aborts the commit.
+if ! uvx pyright "${py_files[@]}"; then
+  printf '\npre-commit: pyright reported errors — commit aborted.\n' >&2
+  exit 1
+fi
+
+exit 0
