@@ -29,6 +29,8 @@ Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing histor
 
 **The validators are coupled to the templates.** `validate_plan.py` parses the plan/spec by regex against the template structure: section names (`Tasks`, `Design Decisions`, `Definition of Done`, `Traceability`, `Open Questions`), `### T-n:` / `### PD-n:` / `### FR-n:` / `### AD-n:` headings, bullet labels (`**Implements:**`, `**Type:**`, `**Files:**`, `**Constrained by:**`), `{{...}}` placeholders, and the `| **Status** |` header-table row. `validate_spec.py` parses the spec the same way: all spec-template section names, `### FR-n:` / `### AD-n:` headings (including `~~struck~~` variants), bullet labels (`**Rationale:**`, `**Rejected alternatives:**`, the sign-off lines), the evidence-line format (backtick `path:line` + `verified YYYY-MM-DD @ <short-hash>`), and the header-table rows (`Status`, `Discussion log`). Evidence paths are checked against the filesystem and anchors are diffed via git for staleness, so it runs from the target repo root. Any change to `plan-template.md` or `spec-template.md` section names or field markers must be mirrored in the validator's parsers (and vice versa).
 
+**The auto-validation hook is a third validator consumer.** `hooks/hooks.json` registers a `PostToolUse` hook (matcher `Write|Edit|MultiEdit`, referenced from `plugin.json` via `"hooks": "./hooks/hooks.json"`) that runs `hooks/validate_artifact.py` after every edit. The dispatcher is a thin router: on `specs/NNNN-*.md` (excluding `specs/discussions/*`) it runs `validate_spec.py`; on `plans/*-plan.md` it reads the plan's `| **Source spec** |` header, resolves the spec, and runs `validate_plan.py` — both with the target repo root as cwd — surfacing any ERROR report back to Claude via `hookSpecificOutput.additionalContext`. It closes the gap where amendment-mode or manual/out-of-band edits bypass the skills' step-6 gate. Two invariants are load-bearing: it is **fail-open** (any internal error exits 0 with no output, so a dispatcher bug never blocks an edit in any repo) and **non-blocking** (PostToolUse cannot undo the write; it only injects context, never a block decision). The dispatcher is coupled to the validators' file locations, their argv contract (`<spec>` / `<plan> <spec>`), their exit-code semantics (0 = no ERROR, 1 = ERROR), and the plan template's `Source spec` field name — any change to those must be mirrored in `validate_artifact.py`.
+
 **Behavioral rules the skills enforce** (keep intact when editing):
 - No stage trusts its input: each skill gate-checks the previous artifact and refuses with a precise gap list instead of filling holes (`write-spec` step 2 gap gate; `write-plan` step 1 entry gate).
 - The spec is the source of truth; plans are disposable and regenerated wholesale, never hand-patched. On regeneration after partial implementation, FRs whose acceptance tests already exist and pass are marked `already satisfied` in Traceability instead of re-planned. FRs are never renumbered; removed FRs are struck through, specs are superseded, never deleted.
@@ -41,7 +43,9 @@ Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing histor
 ## Layout
 
 ```
-.claude-plugin/plugin.json      # plugin manifest
+.claude-plugin/plugin.json      # plugin manifest (references hooks/hooks.json)
+hooks/hooks.json                # PostToolUse hook registration (Write|Edit|MultiEdit)
+hooks/validate_artifact.py      # dispatcher: auto-runs the spec/plan validator on written artifacts
 skills/<name>/SKILL.md          # skill protocol (frontmatter description = trigger conditions)
 skills/<name>/templates/        # frozen output contract for that skill
 skills/brainstorm/references/   # facilitation lenses (architecture.md, data-modeling.md), loaded per decision type
