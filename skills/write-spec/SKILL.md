@@ -74,7 +74,24 @@ Fill `templates/spec-template.md` exactly, with nothing invented:
 - Never delete a spec. A spec that replaces another sets `Supersedes` and the
   superseded spec gets `status: superseded` plus a pointer to the successor.
 
-### 6. Sign-off walk-through
+### 6. Validation gate — must pass before the walk-through
+
+Run, from the target repository root (so evidence paths resolve):
+
+```
+python "${CLAUDE_PLUGIN_ROOT}/skills/write-spec/scripts/validate_spec.py" <spec-file>
+```
+
+Fix every reported error before presenting anything to the user; treat
+warnings as worth a second look but not necessarily blocking. The validator
+mechanically enforces what it can: required sections, filled Given/When/Then
+criteria, one evidence entry per AD, `path:line` references that resolve to
+real code on disk, verification dates that exist and are not in the future,
+and status/sign-off consistency. It cannot check faithfulness to the
+discussion log — that stays on you, and the walk-through is where the user
+checks it.
+
+### 7. Sign-off walk-through
 
 Present the draft to the user section by section: scope (Problem & Motivation,
 Non-Goals), each FR with its acceptance criteria, each AD with its evidence, then
@@ -86,7 +103,7 @@ Open Questions. Confirm before finalizing.
 - If everything is closed (no blocking open questions, scope approved), propose
   promotion to `ready`. **Never self-promote** — only the user flips the status.
 
-### 7. Amendment mode — "amend spec NNNN"
+### 8. Amendment mode — "amend spec NNNN"
 
 - Read the existing `specs/NNNN-*.md` in full.
 - Apply exactly the requested change; do not opportunistically revise unrelated
@@ -97,6 +114,7 @@ Open Questions. Confirm before finalizing.
 - Record the amendment in a `## Changelog` section (append one after Sign-off if
   absent): date, summary of the change, reason.
 - Re-verify feasibility evidence only for the sections actually touched.
+- Re-run the validation gate (step 6) on the amended spec before presenting it.
 - If the change is material (alters scope, FR behavior, or an AD), drop `status`
   back to `draft` and route through the sign-off walk-through again. Cosmetic
   amendments (typos, clarifying wording) may keep the current status.
@@ -112,4 +130,5 @@ through an amendment. It never writes `ready` or any later state.
 - Never invent content to complete the template — an empty gap is reported, not filled.
 - Never mark a spec `ready` — that is the user's action alone.
 - Never fabricate a `path:line` reference; every evidence line must be freshly checked.
+- Never present a draft that fails the validation gate — fix the errors first.
 - All spec content is written in English regardless of the conversation language.
