@@ -55,3 +55,19 @@ Only the **user** promotes `draft → ready` (sign-off). The skills propose, nev
    extraction by FR subset); traceability is kept via FR ids.
 4. **Only the user signs.** The user signs scope; the skill asserts feasibility with
    codebase evidence. Neither substitutes for the other.
+
+## Development
+
+The plugin's only executable code is its Python scripts (the validators and `bootstrap.py`).
+A git pre-commit hook lives in `.githooks/pre-commit`: it reformats staged `.py` files with
+ruff and type-checks them with pyright (via `uvx`, so no `pyproject.toml` is needed),
+aborting the commit on any type error.
+
+Because `core.hooksPath` is local git config, it is **not** carried by a clone — enable the
+hook once after cloning:
+
+```
+git config core.hooksPath .githooks
+```
+
+Bypass it for a single commit with `git commit --no-verify`.
