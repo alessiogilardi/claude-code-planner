@@ -4,17 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-`feature-planner` — a Claude Code **plugin** (see `.claude-plugin/plugin.json`) implementing a Spec-Driven Development pipeline. There is no application code, build system, or dependency manifest; the deliverables are the skill definitions, their templates, and two Python validator scripts.
+`feature-planner` — a Claude Code **plugin** (see `.claude-plugin/plugin.json`) implementing a Spec-Driven Development pipeline. There is no application code, build system, or dependency manifest; the deliverables are the skill definitions, their templates, and their Python scripts.
 
 Pipeline: `/brainstorm` → discussion log → `/write-spec` → spec → `/write-plan` → plan → (implementation, per the target project's own instructions) → `/close-plan` → verified DoD + spec `implemented`. The artifacts (`specs/`, `specs/discussions/`, `plans/`) are created in the **target repository** where the plugin runs, not in this repo.
 
+`/bootstrap` is a standalone, idempotent setup skill outside that pipeline: it writes a marked pipeline-summary section into the target repository's own `CLAUDE.md` (via a deterministic script, not a hand-edit) so the SDD workflow is documented where humans and future Claude sessions will see it. It has no input artifact and gives no downstream hint.
+
 ## Commands
 
-Run the validators (the only executable code here), from the target repository root so evidence/file paths resolve:
+Run the validators and the bootstrap script (the only executable code here), from the target repository root so evidence/file paths resolve:
 
 ```
 python skills/write-spec/scripts/validate_spec.py <spec.md>
 python skills/write-plan/scripts/validate_plan.py <plan.md> <spec.md>
+python skills/bootstrap/scripts/bootstrap.py [target_claude_md]
 ```
 
 Exit code 0 unless an ERROR-level issue is found; WARNING/INFO never fail it. There is no test suite, linter, or build step.
@@ -51,4 +54,6 @@ skills/<name>/templates/        # frozen output contract for that skill
 skills/brainstorm/references/   # facilitation lenses (architecture.md, data-modeling.md), loaded per decision type
 skills/write-spec/scripts/      # validate_spec.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md)
 skills/write-plan/scripts/      # validate_plan.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md)
+skills/bootstrap/scripts/       # bootstrap.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md)
+skills/bootstrap/templates/     # claude-md-section.md — the exact block bootstrap.py writes, markers included
 ```

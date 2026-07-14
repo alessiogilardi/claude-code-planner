@@ -19,6 +19,7 @@ stages are coupled exclusively through the artifact contracts (templates).
 
 | Skill | Invoke when | Input | Output |
 |---|---|---|---|
+| `/bootstrap` | First time using this plugin in a repository. One-time, idempotent setup — not part of the pipeline. | Nothing | Marked pipeline section written/updated in the target repo's `CLAUDE.md` |
 | `/brainstorm` | You have a feature idea or big change to explore. Long Q&A: every user point is validated against the codebase, challenged, or recorded as an explicit assumption. | Conversation + codebase (+ existing log to resume) | Discussion log in `specs/discussions/` |
 | `/write-spec` | The discussion has converged and you want a durable contract. Refuses if the log has unresolved blocking questions. | Discussion log | Spec in `specs/` |
 | `/write-plan` | A spec is `ready` and you want an executable plan. Refuses if the spec is not `ready` or has blocking open questions. | Spec | Plan in `plans/` |
