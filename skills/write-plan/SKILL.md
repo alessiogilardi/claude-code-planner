@@ -4,9 +4,11 @@ description: >
   Use when the user wants to write the implementation plan, extract a plan
   from spec NNNN, plan the implementation of a feature, turn a spec into an
   executable task breakdown, or generate the next phase of an existing plan.
-  Mechanically extracts a detailed, traceable implementation plan from a spec
-  that is in status ready — the spec is the sole source of truth, and the
-  plan is a derived, disposable artifact. Refuses extraction if the spec is
+  Extracts a detailed, traceable implementation plan from a spec that is in
+  status ready — the spec is the sole source of truth for behavior and
+  structure; the plan is a derived, disposable artifact that adds only
+  bounded, recorded implementation-level design (naming, signatures, task
+  decomposition). Refuses extraction if the spec is
   not ready or has blocking open questions, naming exactly what blocks it.
   Produces or regenerates a plan at plans/NNNN-<slug>-plan.md in the target
   repository. Does not discuss requirements or scope tradeoffs — that belongs
@@ -15,10 +17,50 @@ description: >
 
 # Write Plan
 
-Extract an implementation plan from a `ready` spec. This is **mechanical
-extraction, not design work**: every decision the plan needs must already be
-answered in the spec. If it isn't, the fix is amending the spec — never
-improvising, inferring, or "filling the gap sensibly" inside the plan.
+Extract an implementation plan from a `ready` spec. The spec is the sole
+source of truth for **what** must happen and for every structural choice
+(module boundaries, dependencies, data model). But a spec deliberately stops
+at observable behavior — bridging from there to executable tasks requires
+implementation-level design, and pretending otherwise only hides those
+decisions. This skill owns that design, within the hard limits below, and
+records every decision it makes. Anything beyond those limits is a spec gap:
+the fix is amending the spec — never improvising, inferring, or "filling the
+gap sensibly" inside the plan.
+
+## Design authority — what this skill may and may not decide
+
+**The discriminating test:** if two reasonable resolutions of a decision
+would pass a *different* set of acceptance tests, it is behavior — spec
+territory, stop and report. If they would pass the *same* tests, it is plan
+territory: decide it, and record it as a `PD-n` entry in the plan's
+**Design Decisions** section.
+
+**The plan MAY decide**, provided each decision is (a) consistent with every
+FR acceptance criterion and AD, (b) anchored in a verified repo convention
+or an explicit spec statement, and (c) recorded as a `PD-n` entry:
+
+- Names and placement of new classes, functions, files, and tests —
+  following conventions verified in the research pass.
+- Exact signatures and types, where the spec constrains behavior but not
+  shape.
+- Decomposition into commit-sized tasks, their ordering and dependencies.
+- Choice of insertion points among existing call sites.
+
+**The plan MUST NOT decide** — each of these is a spec defect; stop and
+report it, do not plan around it:
+
+- Anything that changes, adds, or weakens observable behavior or an
+  acceptance criterion.
+- Module boundaries, dependency direction, or any structural choice that has
+  no backing AD.
+- Adding, removing, or upgrading an external dependency.
+- Data-model or schema shape (entities, fields, constraints, migrations).
+- The answer to an Open Question, even a non-blocking one — deferring it is
+  fine, resolving it is not.
+
+An unrecorded plan-level decision is a defect of the same severity as an
+ambiguous task description: it makes the plan lie about where its content
+came from.
 
 ## 1. Entry gate
 
@@ -79,6 +121,13 @@ sections. Per task:
   test; `infra` tasks need a verification command instead.
 - **Out of scope for this task** — name the adjacent thing an eager
   implementer would be tempted to also touch, and forbid it.
+
+Wherever the spec constrains behavior but not shape — a name, a signature, a
+decomposition or ordering choice — decide it under the design authority
+above and record it in **Design Decisions**: one `PD-n` entry per decision,
+with what constrains it (`FR-x`/`AD-y`, or a repo convention with a
+`path:line` verified in the research pass). If the plan genuinely required
+no such decision, write `None.` — never delete the section.
 
 Write for an implementer that **stops on any ambiguity** rather than
 guessing. If a sentence in your own draft could be read two ways, that's a

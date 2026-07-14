@@ -307,6 +307,42 @@ def check_traceability(trace_rows: list[TraceRow], tasks: list[Task]) -> list[Is
     return issues
 
 
+def check_design_decisions(section: str | None) -> list[Issue]:
+    """Validate the plan's Design Decisions section.
+
+    The section must exist (it is part of the template contract) and either
+    contain PD-n entries — each anchored by a filled-in 'Constrained by'
+    field — or explicitly state that no plan-level decision was needed
+    (e.g. "None.").
+    """
+    if section is None:
+        return [Issue("ERROR", "plan is missing the 'Design Decisions' section")]
+    heading_re = re.compile(r"^#{1,6}\s*(PD-\d+)\b.*$", re.MULTILINE)
+    matches = list(heading_re.finditer(section))
+    if not matches:
+        if is_placeholder_only(section):
+            return [
+                Issue(
+                    "ERROR",
+                    "'Design Decisions' is unfilled — record the plan-level decisions as PD-n entries or state 'None.'",
+                )
+            ]
+        return []
+    issues: list[Issue] = []
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(section)
+        block = section[match.end():end]
+        constrained_by = extract_bullet_field(block, "Constrained by")
+        if constrained_by is None or is_placeholder_only(constrained_by):
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"{match.group(1)}: missing 'Constrained by' anchor (FR/AD id or repo convention with path:line)",
+                )
+            )
+    return issues
+
+
 def check_file_paths(tasks: list[Task]) -> list[Issue]:
     """WARN on files-touched paths that do not exist on disk (relative to cwd)."""
     issues = []
@@ -355,6 +391,7 @@ def validate(plan_text: str, spec_text: str) -> list[Issue]:
     tasks_section = find_section(plan_text, "Tasks")
     dod_section = find_section(plan_text, "Definition of Done")
     trace_section = find_section(plan_text, "Traceability")
+    design_section = find_section(plan_text, "Design Decisions")
 
     if tasks_section is None:
         issues.append(Issue("ERROR", "plan is missing the 'Tasks' section"))
@@ -380,6 +417,7 @@ def validate(plan_text: str, spec_text: str) -> list[Issue]:
     if trace_section is not None:
         issues += check_traceability(trace_rows, tasks)
 
+    issues += check_design_decisions(design_section)
     issues += check_file_paths(tasks)
     issues += check_placeholders_left(plan_text)
     issues += check_spec_status(spec_text)

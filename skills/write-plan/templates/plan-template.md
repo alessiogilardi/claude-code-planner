@@ -1,6 +1,8 @@
 <!--
 PLAN — derived artifact, disposable after implementation. Extracted from a spec that is
 in status "ready"; never edited to diverge from the spec (amend the spec, re-extract).
+The spec fixes behavior and structure; every decision this plan makes on its own
+(naming, signatures, decomposition) is confined to and recorded in Design Decisions.
 Written for an implementer that STOPS ON ANY AMBIGUITY (e.g. a python-developer agent
 or the implement-plan-tdd pipeline): every task must be executable without guessing.
 If a sentence could be read two ways, it is a defect in this document.
@@ -27,6 +29,20 @@ If a sentence could be read two ways, it is a defect in this document.
      extraction. The implementer must not touch these even if "obvious". -->
 
 - {{non-goal}}
+
+## Design Decisions
+
+<!-- The implementation-level decisions this plan makes that the spec deliberately does
+     not carry: naming, exact signatures, task decomposition/ordering, test placement.
+     Bounded authority — every entry must pass the test: two reasonable alternatives
+     would pass the SAME acceptance tests (behavior-neutral), and the choice is anchored
+     to what constrains it (an FR/AD id, or a repo convention with a verified path:line).
+     A decision that fails that test belongs in the spec, not here — stop and report it.
+     If the plan required no such decision, write "None." — do not delete the section. -->
+
+### PD-1: {{decision statement}}
+- **Constrained by:** {{FR-x / AD-y / convention — `path/to/file.py:123` (verified YYYY-MM-DD)}}
+- **Alternatives:** {{option considered — why this one won | none material}}
 
 ## Tasks
 
