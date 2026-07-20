@@ -202,13 +202,22 @@ def test_struck_fr_exempt_from_coverage_check(
     assert not has_issue(issues, "ERROR", "FR-3")
 
 
-def test_staleness_untracked_fixture_warns_fail_soft(
-    validate_plan_module, valid_plan_text, valid_spec_text, valid_spec_path
+def test_staleness_no_git_history_warns_fail_soft(
+    validate_plan_module, valid_plan_text, valid_spec_text, valid_spec_path, monkeypatch
 ):
-    """The fixture spec is untracked (not committed), so `git log` finds no
-    history for it — this exercises the fail-soft WARNING path rather than a
-    genuine stale-vs-fresh comparison (see the monkeypatched tests below for
-    the true stale case)."""
+    """When `git log` finds no history for the spec path (e.g. a fresh clone
+    with a shallow checkout, or the path never having been committed), this
+    exercises the fail-soft WARNING path rather than a genuine stale-vs-fresh
+    comparison (see the monkeypatched tests below for the true stale case)."""
+
+    def fake_run(args, **kwargs):
+        class Result:
+            returncode = 0
+            stdout = ""
+
+        return Result()
+
+    monkeypatch.setattr(validate_plan_module.subprocess, "run", fake_run)
     issues = validate_plan_module.validate(
         valid_plan_text, valid_spec_text, valid_spec_path
     )
