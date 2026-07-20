@@ -18,7 +18,14 @@ Facilitate a discovery discussion for a feature or change. The output is a
 discussion log, not a decision — the user decides, this skill interrogates,
 verifies, and records.
 
+The log is ephemeral: unlike the spec it feeds, it is not a permanent
+artifact and may be deleted once that spec reaches status `implemented`.
+
 ## Setup
+
+Artifact directories default to `specs/` and `plans/`; if the target repo's
+CLAUDE.md claude-planner block declares different paths in its config line,
+use those instead.
 
 1. Determine the topic and its slug (kebab-case, short). Check whether
    `specs/discussions/<topic-slug>.md` already exists in the target repo.

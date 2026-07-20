@@ -1,8 +1,10 @@
 <!--
-DISCUSSION LOG — working document, deliberately unpolished.
+DISCUSSION LOG — an informal, deliberately unpolished working document.
 This is the memory of an ongoing brainstorm, not the spec. It exists so the discussion
 can span sessions and so a spec can be compiled from it later. Append, don't rewrite:
 prior sessions' entries are historical record.
+Ephemeral: unlike the spec it feeds, this log is not a permanent artifact — it is
+safe to delete once the resulting spec reaches status implemented.
 -->
 
 # Discussion: {{topic}}
@@ -11,7 +13,6 @@ prior sessions' entries are historical record.
 |---|---|
 | **Started** | {{YYYY-MM-DD}} |
 | **Status** | {{open / closed}} <!-- closed = ready to be compiled into a spec --> |
-| **Related spec** | {{specs/NNNN-slug.md / none yet}} |
 
 ## Decisions Taken
 
@@ -25,10 +26,11 @@ prior sessions' entries are historical record.
 ## Validated Facts
 
 <!-- Claims about the codebase that were actually verified, with evidence.
-     A fact without a path:line reference and a dated, git-anchored verification does
-     not belong here — put it under Open Assumptions instead. The anchor (short hash of
-     HEAD at check time) makes later re-verification cheap: diff from the anchor instead
-     of re-reading the file. -->
+     A path:line reference and a dated, git-anchored verification are recommended,
+     not a bar for entry — they make later re-verification cheap (diff from the
+     anchor instead of re-reading the file), but a fact can be logged here without
+     one and tightened up later. If it's genuinely unverified, log it under Open
+     Assumptions instead. -->
 
 - {{fact}} — evidence: `{{path/to/file.py:123}}` (verified {{YYYY-MM-DD}} @ {{short-hash}})
 
