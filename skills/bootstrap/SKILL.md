@@ -30,8 +30,13 @@ script that owns the write.
    on that repo's `CLAUDE.md`:
 
    ```
-   python "${CLAUDE_PLUGIN_ROOT}/skills/bootstrap/scripts/bootstrap.py"
+   uv run --no-project python "${CLAUDE_PLUGIN_ROOT}/skills/bootstrap/scripts/bootstrap.py"
    ```
+
+   Optional flags `--specs-dir <path>` and `--plans-dir <path>` (each defaulting
+   to `specs` / `plans`, or to whatever was previously configured for this
+   repository) let a project that already keeps specs elsewhere point the
+   pipeline at its own layout, e.g. `--specs-dir docs/specs`.
 
    It is self-contained: it reads the frozen block from
    `templates/claude-md-section.md`, and:

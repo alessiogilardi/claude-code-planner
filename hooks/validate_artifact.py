@@ -3,16 +3,23 @@
 
 Claude Code fires this after every Write/Edit/MultiEdit. It is a thin
 dispatcher, not a validator: when the written file is a spec
-(``specs/NNNN-*.md``) or a plan (``plans/*-plan.md``), it runs the matching
-bundled validator with the target repository root as cwd and surfaces any
-ERROR-level report back to Claude as additional context. For every other file
-it is an instant no-op.
+(``<specs-dir>/NNNN-*.md``) or a plan (``<plans-dir>/*-plan.md``), it runs the
+matching bundled validator with the target repository root as cwd and
+surfaces any ERROR-level report back to Claude as additional context. For
+every other file it is an instant no-op. ``<specs-dir>``/``<plans-dir>``
+default to ``specs``/``plans`` but follow whatever a target repo's own
+CLAUDE.md declares via the ``claude-planner:config`` line (see
+`resolve_artifact_dirs`) — the same customization `bootstrap.py` supports.
 
 Contract with the rest of the plugin (keep in sync — see CLAUDE.md):
     - validator locations under ``${CLAUDE_PLUGIN_ROOT}/skills/*/scripts/``,
     - their argv contract (``<spec>`` / ``<plan> <spec>``),
     - their exit-code semantics (0 = no ERROR, 1 = ERROR present),
-    - the plan template's ``| **Source spec** | ... |`` header field.
+    - the plan template's ``| **Source spec** | ... |`` header field,
+    - the ``<!-- claude-planner:config specs-dir=... plans-dir=... -->`` line
+      shared with ``bootstrap.py`` and ``templates/claude-md-section.md``: its
+      format and the ``specs``/``plans`` fallback must be mirrored in all
+      three if changed.
 
 Design invariants:
     - Fail-open: any internal error exits 0 with no output. A bug here must
@@ -23,6 +30,15 @@ Design invariants:
     - cwd-correct: validators resolve evidence ``path:line`` references and run
       ``git diff`` against the target repo, so subprocesses inherit the hook's
       ``cwd`` field.
+
+Invocation note: ``hooks.json`` launches this script itself via
+``uv run --no-project python ...`` rather than a bare ``python`` — this avoids
+Windows redirecting a store-stub ``python`` to nowhere, and ``--no-project``
+is load-bearing because the hook's cwd is the *target* repository, not this
+plugin: a plain ``uv run`` would try to sync that project's own environment.
+``run_validator`` below still launches the bundled validators via
+``sys.executable``, which is already the correct interpreter once this
+script itself was started through ``uv run`` — no change needed there.
 
 Reads the hook JSON payload on stdin; writes an optional hook JSON result on
 stdout. Always exits 0.
@@ -35,16 +51,22 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SPEC_NAME_RE = re.compile(r"^\d{4}-.*\.md$")
 SOURCE_SPEC_RE = re.compile(
     r"\|\s*\*\*Source spec\*\*\s*\|\s*([^|]+?)\s*\|", re.IGNORECASE
 )
 PLACEHOLDER_RE = re.compile(r"\{\{.*?\}\}")
+CONFIG_LINE_RE = re.compile(
+    r"<!--\s*claude-planner:config\s+specs-dir=(\S+)\s+plans-dir=(\S+)\s*-->"
+)
 
 SPEC_VALIDATOR = ("skills", "write-spec", "scripts", "validate_spec.py")
 PLAN_VALIDATOR = ("skills", "write-plan", "scripts", "validate_plan.py")
+
+DEFAULT_SPECS_DIR = "specs"
+DEFAULT_PLANS_DIR = "plans"
 
 
 def emit_context(message: str) -> None:
@@ -58,20 +80,46 @@ def emit_context(message: str) -> None:
     print(json.dumps(payload))
 
 
-def classify(rel: Path) -> str | None:
+def resolve_artifact_dirs(cwd: Path) -> tuple[str, str]:
+    """Resolve the target repo's configured specs/plans directories.
+
+    Reads ``<cwd>/CLAUDE.md`` for a ``claude-planner:config`` line written by
+    ``bootstrap.py``; falls back to the defaults (``specs``/``plans``) on any
+    absence or parse problem — fail-soft, same spirit as the hook's overall
+    fail-open design.
+    """
+    claude_md = cwd / "CLAUDE.md"
+    if not claude_md.is_file():
+        return DEFAULT_SPECS_DIR, DEFAULT_PLANS_DIR
+    try:
+        content = claude_md.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return DEFAULT_SPECS_DIR, DEFAULT_PLANS_DIR
+    match = CONFIG_LINE_RE.search(content)
+    if not match:
+        return DEFAULT_SPECS_DIR, DEFAULT_PLANS_DIR
+    return match.group(1), match.group(2)
+
+
+def classify(rel: Path, specs_dir: str, plans_dir: str) -> str | None:
     """Classify a repo-relative path as 'spec', 'plan', or None.
 
     Args:
         rel: The written file, relative to the target repository root.
+        specs_dir: Repo-relative specs directory (e.g. ``specs`` or
+            ``docs/specs``), resolved via `resolve_artifact_dirs`.
+        plans_dir: Repo-relative plans directory, resolved the same way.
 
     Returns:
-        'spec' for ``specs/NNNN-*.md`` (excluding ``specs/discussions/*``),
-        'plan' for ``plans/*-plan.md``, otherwise None.
+        'spec' for a file directly inside `specs_dir` named ``NNNN-*.md``
+        (the dir's own ``discussions`` subtree sits one level deeper, so
+        "directly inside" naturally excludes it), 'plan' for a file directly
+        inside `plans_dir` ending in ``-plan.md``, otherwise None.
     """
-    parent = rel.parent.name
-    if parent == "specs" and SPEC_NAME_RE.match(rel.name):
+    parent = PurePosixPath(rel.as_posix()).parent.as_posix()
+    if parent == specs_dir.rstrip("/") and SPEC_NAME_RE.match(rel.name):
         return "spec"
-    if parent == "plans" and rel.name.endswith("-plan.md"):
+    if parent == plans_dir.rstrip("/") and rel.name.endswith("-plan.md"):
         return "plan"
     return None
 
@@ -127,7 +175,8 @@ def main() -> int:
     except ValueError:
         return 0  # edit outside the target repo — not our artifact
 
-    kind = classify(rel)
+    specs_dir, plans_dir = resolve_artifact_dirs(cwd)
+    kind = classify(rel, specs_dir, plans_dir)
     if kind is None:
         return 0
 

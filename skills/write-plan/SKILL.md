@@ -162,7 +162,7 @@ per-task lists).
 Run:
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/skills/write-plan/scripts/validate_plan.py" <plan-file> <spec-file>
+uv run --no-project python "${CLAUDE_PLUGIN_ROOT}/skills/write-plan/scripts/validate_plan.py" <plan-file> <spec-file>
 ```
 
 Fix every reported error; treat warnings as worth a second look but not
@@ -174,6 +174,10 @@ lazy or literal-minded implementer do wrong here?" Wherever the honest answer
 is "plausibly something," tighten the wording until it isn't.
 
 ## 7. Output
+
+Artifact directories default to `specs/` and `plans/`; if the target repo's
+CLAUDE.md claude-planner block declares different paths in its config line,
+use those instead.
 
 Write to `plans/NNNN-<slug>-plan.md`, where `NNNN` matches the source spec's
 id and `<slug>` matches the plan's scope (reuse the spec's slug for a
