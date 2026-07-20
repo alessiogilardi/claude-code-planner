@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -86,7 +88,9 @@ def find_section(text: str, name: str) -> str | None:
     ends at the next heading whose level is less than or equal to the found
     heading's level, or at end of document.
     """
-    heading_re = re.compile(rf"^(#{{1,6}})\s*{re.escape(name)}\s*$", re.IGNORECASE | re.MULTILINE)
+    heading_re = re.compile(
+        rf"^(#{{1,6}})\s*{re.escape(name)}\s*$", re.IGNORECASE | re.MULTILINE
+    )
     match = heading_re.search(text)
     if not match:
         return None
@@ -100,7 +104,9 @@ def find_section(text: str, name: str) -> str | None:
 
 def extract_table_field(text: str, field_name: str) -> str | None:
     """Extract a value from a two-column markdown table row like `| **Name** | value |`."""
-    pattern = re.compile(rf"\|\s*\*\*{re.escape(field_name)}\*\*\s*\|\s*([^|]+?)\s*\|", re.IGNORECASE)
+    pattern = re.compile(
+        rf"\|\s*\*\*{re.escape(field_name)}\*\*\s*\|\s*([^|]+?)\s*\|", re.IGNORECASE
+    )
     match = pattern.search(text)
     return match.group(1).strip() if match else None
 
@@ -113,7 +119,9 @@ def extract_ids(text: str, prefix: str) -> set[str]:
 
 def extract_bullet_field(block: str, label: str) -> str | None:
     """Extract the single-line value of a `- **Label:** value` bullet."""
-    pattern = re.compile(rf"^-\s*\*\*{re.escape(label)}:?\*\*\s*(.+)$", re.IGNORECASE | re.MULTILINE)
+    pattern = re.compile(
+        rf"^-\s*\*\*{re.escape(label)}:?\*\*\s*(.+)$", re.IGNORECASE | re.MULTILINE
+    )
     match = pattern.search(block)
     return match.group(1).strip() if match else None
 
@@ -150,7 +158,11 @@ def parse_task_type(block: str) -> str | None:
 
 def parse_files(block: str) -> list[str]:
     """Parse the indented backtick-quoted paths under the `Files` bullet."""
-    match = re.search(r"^-\s*\*\*Files:?\*\*\s*\n((?:^[ \t]*-.*\n?)*)", block, re.IGNORECASE | re.MULTILINE)
+    match = re.search(
+        r"^-\s*\*\*Files:?\*\*\s*\n((?:^[ \t]*-.*\n?)*)",
+        block,
+        re.IGNORECASE | re.MULTILINE,
+    )
     if not match:
         return []
     return re.findall(r"`([^`]+)`", match.group(1))
@@ -162,7 +174,10 @@ def has_meaningful_test_spec(block: str) -> bool:
     Matches the `- **Test:** ...` sub-bullet from a Failing test spec block,
     or the alternate markers used by refactor/infra tasks per the template.
     """
-    pattern = re.compile(r"\*\*\s*(?:Test|Verification command|Characterization tests?)\s*:?\*\*\s*(.+)", re.IGNORECASE)
+    pattern = re.compile(
+        r"\*\*\s*(?:Test|Verification command|Characterization tests?)\s*:?\*\*\s*(.+)",
+        re.IGNORECASE,
+    )
     return any(not is_placeholder_only(value) for value in pattern.findall(block))
 
 
@@ -216,7 +231,9 @@ def parse_traceability(text: str) -> list[TraceRow]:
         fr_id, tasks_cell, status = cells[0], cells[1], cells[2]
         if fr_id.lower() == "fr" or set(fr_id) <= {"-", " ", ":"}:
             continue  # header or separator row
-        rows.append(TraceRow(fr_id=fr_id, tasks=re.findall(r"T-\d+", tasks_cell), status=status))
+        rows.append(
+            TraceRow(fr_id=fr_id, tasks=re.findall(r"T-\d+", tasks_cell), status=status)
+        )
     return rows
 
 
@@ -244,11 +261,18 @@ def check_task_fields(tasks: list[Task]) -> list[Issue]:
     issues = []
     for task in tasks:
         if not task.implements:
-            issues.append(Issue("ERROR", f"{task.task_id}: missing 'Implements' reference"))
+            issues.append(
+                Issue("ERROR", f"{task.task_id}: missing 'Implements' reference")
+            )
         if not task.files:
             issues.append(Issue("ERROR", f"{task.task_id}: missing files-touched list"))
         if not task.has_change_description:
-            issues.append(Issue("ERROR", f"{task.task_id}: missing or placeholder change description"))
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"{task.task_id}: missing or placeholder change description",
+                )
+            )
         if not task.has_test_spec:
             issues.append(
                 Issue(
@@ -259,7 +283,9 @@ def check_task_fields(tasks: list[Task]) -> list[Issue]:
     return issues
 
 
-def check_fr_ad_references(tasks: list[Task], fr_ids: set[str], ad_ids: set[str]) -> list[Issue]:
+def check_fr_ad_references(
+    tasks: list[Task], fr_ids: set[str], ad_ids: set[str]
+) -> list[Issue]:
     """ERROR when a task implements an FR/AD id absent from the spec, or none at all."""
     issues = []
     for task in tasks:
@@ -271,9 +297,19 @@ def check_fr_ad_references(tasks: list[Task], fr_ids: set[str], ad_ids: set[str]
             if ref in known_ids:
                 valid_found = True
             else:
-                issues.append(Issue("ERROR", f"{task.task_id}: implements '{ref}', which does not exist in the spec"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"{task.task_id}: implements '{ref}', which does not exist in the spec",
+                    )
+                )
         if not valid_found:
-            issues.append(Issue("ERROR", f"{task.task_id}: does not map to any existing FR/AD in the spec"))
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"{task.task_id}: does not map to any existing FR/AD in the spec",
+                )
+            )
     return issues
 
 
@@ -281,34 +317,84 @@ def check_traceability(trace_rows: list[TraceRow], tasks: list[Task]) -> list[Is
     """Bidirectional traceability between the plan's table and its actual tasks."""
     issues = []
     task_by_id = {task.task_id: task for task in tasks}
-    frs_covered_by_tasks = {ref for task in tasks for ref in task.implements if ref.startswith("FR-")}
+    frs_covered_by_tasks = {
+        ref for task in tasks for ref in task.implements if ref.startswith("FR-")
+    }
     frs_in_table = set()
 
     for row in trace_rows:
         frs_in_table.add(row.fr_id)
         status_normalized = row.status.strip().lower()
         if status_normalized.startswith("unplanned"):
-            issues.append(Issue("INFO", f"{row.fr_id} is unplanned: {row.status.strip()}"))
+            issues.append(
+                Issue("INFO", f"{row.fr_id} is unplanned: {row.status.strip()}")
+            )
             continue
         if status_normalized.startswith("already satisfied"):
-            issues.append(Issue("INFO", f"{row.fr_id} is already satisfied: {row.status.strip()}"))
+            issues.append(
+                Issue("INFO", f"{row.fr_id} is already satisfied: {row.status.strip()}")
+            )
             continue
         if not row.tasks:
-            issues.append(Issue("ERROR", f"{row.fr_id}: marked planned but lists no tasks in the traceability table"))
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"{row.fr_id}: marked planned but lists no tasks in the traceability table",
+                )
+            )
             continue
         for task_id in row.tasks:
             if task_id not in task_by_id:
-                issues.append(Issue("ERROR", f"traceability table references {task_id} for {row.fr_id}, but no such task exists"))
-        if not any(row.fr_id in task_by_id[t].implements for t in row.tasks if t in task_by_id):
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"traceability table references {task_id} for {row.fr_id}, but no such task exists",
+                    )
+                )
+        if not any(
+            row.fr_id in task_by_id[t].implements for t in row.tasks if t in task_by_id
+        ):
             issues.append(
-                Issue("ERROR", f"{row.fr_id}: none of its listed tasks ({', '.join(row.tasks)}) declare 'Implements: {row.fr_id}'")
+                Issue(
+                    "ERROR",
+                    f"{row.fr_id}: none of its listed tasks ({', '.join(row.tasks)}) declare 'Implements: {row.fr_id}'",
+                )
             )
 
     for fr_id in frs_covered_by_tasks:
         if fr_id not in frs_in_table:
-            issues.append(Issue("ERROR", f"{fr_id} is implemented by a task but missing from the Traceability table"))
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"{fr_id} is implemented by a task but missing from the Traceability table",
+                )
+            )
 
     return issues
+
+
+def check_spec_fr_coverage(
+    fr_ids: set[str], tasks: list[Task], trace_rows: list[TraceRow]
+) -> list[Issue]:
+    """ERROR when an active spec FR appears in neither a task nor the table.
+
+    ``fr_ids`` (from ``extract_ids``) already excludes struck-through FRs,
+    since the heading regex requires ``FR-`` immediately after the leading
+    ``#``s, which a ``~~`` strike-through marker breaks. An FR that is
+    neither referenced by any task's ``Implements`` nor present as a row in
+    the Traceability table has silently fallen out of the plan.
+    """
+    implemented = {ref for task in tasks for ref in task.implements}
+    traced = {row.fr_id for row in trace_rows}
+    covered = implemented | traced
+    missing = sorted(fr_ids - covered, key=lambda fr: int(fr.split("-")[1]))
+    return [
+        Issue(
+            "ERROR",
+            f"{fr_id} exists in the spec but appears nowhere in the plan (task or traceability row)",
+        )
+        for fr_id in missing
+    ]
 
 
 def check_design_decisions(section: str | None) -> list[Issue]:
@@ -335,7 +421,7 @@ def check_design_decisions(section: str | None) -> list[Issue]:
     issues: list[Issue] = []
     for i, match in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(section)
-        block = section[match.end():end]
+        block = section[match.end() : end]
         constrained_by = extract_bullet_field(block, "Constrained by")
         if constrained_by is None or is_placeholder_only(constrained_by):
             issues.append(
@@ -355,7 +441,11 @@ def check_file_paths(tasks: list[Task]) -> list[Issue]:
             if "{{" in path_str or not path_str.strip():
                 continue
             if not Path(path_str).exists():
-                issues.append(Issue("WARNING", f"{task.task_id}: file not found on disk: {path_str}"))
+                issues.append(
+                    Issue(
+                        "WARNING", f"{task.task_id}: file not found on disk: {path_str}"
+                    )
+                )
     return issues
 
 
@@ -372,9 +462,16 @@ def check_spec_status(spec_text: str) -> list[Issue]:
     """WARN when the spec's status is neither 'ready' nor 'in-progress'."""
     status = extract_table_field(spec_text, "Status")
     if status is None:
-        return [Issue("WARNING", "could not determine spec status from its header table")]
+        return [
+            Issue("WARNING", "could not determine spec status from its header table")
+        ]
     if status.strip().lower() not in ("ready", "in-progress"):
-        return [Issue("WARNING", f"spec status is '{status.strip()}', expected 'ready' or 'in-progress'")]
+        return [
+            Issue(
+                "WARNING",
+                f"spec status is '{status.strip()}', expected 'ready' or 'in-progress'",
+            )
+        ]
     return []
 
 
@@ -383,11 +480,126 @@ def check_spec_blocking_questions(spec_text: str) -> list[Issue]:
     section = find_section(spec_text, "Open Questions")
     if not section:
         return []
-    return [Issue("WARNING", f"blocking open question in spec: {q}") for q in parse_blocking_questions(section)]
+    return [
+        Issue("WARNING", f"blocking open question in spec: {q}")
+        for q in parse_blocking_questions(section)
+    ]
 
 
-def validate(plan_text: str, spec_text: str) -> list[Issue]:
-    """Run all validation checks and return the combined list of issues."""
+def parse_extraction_date(plan_text: str) -> date | None:
+    """Extract the date from the 'Spec status/date at extraction' header field.
+
+    The field's value looks like "ready, YYYY-MM-DD"; tolerate wording
+    variations by searching for the first ``YYYY-MM-DD`` substring rather
+    than anchoring to a fixed format. Returns None if the field is absent or
+    contains no parseable date.
+    """
+    raw = extract_table_field(plan_text, "Spec status/date at extraction")
+    if raw is None:
+        return None
+    match = re.search(r"(\d{4})-(\d{2})-(\d{2})", raw)
+    if not match:
+        return None
+    try:
+        return date(*(int(g) for g in match.groups()))
+    except ValueError:
+        return None
+
+
+def spec_last_commit_date(spec_path: Path) -> date | None:
+    """Return the spec's last commit date via git, or None on any failure.
+
+    Fail-soft: a missing repo, an untracked file, git being unavailable, or a
+    timeout all degrade to None rather than raising.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%cs", "--", str(spec_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    try:
+        return date.fromisoformat(result.stdout.strip())
+    except ValueError:
+        return None
+
+
+def spec_has_uncommitted_changes(spec_path: Path) -> bool:
+    """True if `git status --porcelain` reports changes to the spec file.
+
+    Fail-soft: returns False on any git problem, never raises.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--", str(spec_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+def check_plan_staleness(plan_text: str, spec_path: Path) -> list[Issue]:
+    """WARN when the plan's extraction date predates the spec's last commit.
+
+    Also WARNs when the spec has uncommitted changes. Fail-soft, mirroring
+    validate_spec.py's check_anchor_staleness in spirit: any git failure,
+    missing field, or unparseable date degrades to a single WARNING, never a
+    crash or an ERROR — staleness detection is advisory.
+    """
+    extraction_date = parse_extraction_date(plan_text)
+    if extraction_date is None:
+        return [
+            Issue(
+                "WARNING",
+                "could not parse the 'Spec status/date at extraction' date — cannot check plan staleness",
+            )
+        ]
+
+    issues: list[Issue] = []
+    commit_date = spec_last_commit_date(spec_path)
+    if commit_date is None:
+        issues.append(
+            Issue(
+                "WARNING",
+                f"could not determine the spec's last commit date via git for {spec_path} — cannot check plan staleness",
+            )
+        )
+    elif commit_date > extraction_date:
+        issues.append(
+            Issue(
+                "WARNING",
+                f"plan may be stale: spec last committed {commit_date.isoformat()}, after extraction date {extraction_date.isoformat()} — consider re-extracting",
+            )
+        )
+
+    if spec_has_uncommitted_changes(spec_path):
+        issues.append(
+            Issue(
+                "WARNING",
+                f"spec has uncommitted changes ({spec_path}) — plan may be extracted from a stale version",
+            )
+        )
+
+    return issues
+
+
+def validate(plan_text: str, spec_text: str, spec_path: Path) -> list[Issue]:
+    """Run all validation checks and return the combined list of issues.
+
+    Args:
+        plan_text: Raw content of the plan markdown file.
+        spec_text: Raw content of the spec markdown file.
+        spec_path: Path to the spec file, used for the git-based staleness
+            checks (last commit date, uncommitted changes).
+    """
     plan_text = strip_comments(plan_text)
     spec_text = strip_comments(spec_text)
     issues: list[Issue] = []
@@ -400,7 +612,9 @@ def validate(plan_text: str, spec_text: str) -> list[Issue]:
     if tasks_section is None:
         issues.append(Issue("ERROR", "plan is missing the 'Tasks' section"))
     if dod_section is None:
-        issues.append(Issue("ERROR", "plan is missing the 'Definition of Done' section"))
+        issues.append(
+            Issue("ERROR", "plan is missing the 'Definition of Done' section")
+        )
     if trace_section is None:
         issues.append(Issue("ERROR", "plan is missing the 'Traceability' section"))
 
@@ -409,7 +623,11 @@ def validate(plan_text: str, spec_text: str) -> list[Issue]:
 
     tasks = parse_tasks(tasks_section) if tasks_section else []
     if tasks_section is not None and not tasks:
-        issues.append(Issue("ERROR", "'Tasks' section exists but no tasks (T-n headings) were found"))
+        issues.append(
+            Issue(
+                "ERROR", "'Tasks' section exists but no tasks (T-n headings) were found"
+            )
+        )
 
     issues += check_task_fields(tasks)
     issues += check_fr_ad_references(tasks, fr_ids, ad_ids)
@@ -421,11 +639,13 @@ def validate(plan_text: str, spec_text: str) -> list[Issue]:
     if trace_section is not None:
         issues += check_traceability(trace_rows, tasks)
 
+    issues += check_spec_fr_coverage(fr_ids, tasks, trace_rows)
     issues += check_design_decisions(design_section)
     issues += check_file_paths(tasks)
     issues += check_placeholders_left(plan_text)
     issues += check_spec_status(spec_text)
     issues += check_spec_blocking_questions(spec_text)
+    issues += check_plan_staleness(plan_text, spec_path)
 
     return issues
 
@@ -458,7 +678,9 @@ def print_report(issues: list[Issue], plan_path: Path, spec_path: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns 0 if no ERROR-level issue was found, else 1."""
-    parser = argparse.ArgumentParser(description="Validate a plan against its source spec.")
+    parser = argparse.ArgumentParser(
+        description="Validate a plan against its source spec."
+    )
     parser.add_argument("plan", type=Path, help="Path to the plan markdown file")
     parser.add_argument("spec", type=Path, help="Path to the spec markdown file")
     args = parser.parse_args(argv)
@@ -474,7 +696,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: cannot read spec file '{args.spec}': {exc}", file=sys.stderr)
         return 1
 
-    issues = validate(plan_text, spec_text)
+    issues = validate(plan_text, spec_text, args.spec)
     print_report(issues, args.plan, args.spec)
     return 1 if any(issue.level == "ERROR" for issue in issues) else 0
 
