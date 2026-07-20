@@ -104,7 +104,9 @@ def find_section(text: str, name: str) -> str | None:
     ends at the next heading whose level is less than or equal to the found
     heading's level, or at end of document.
     """
-    heading_re = re.compile(rf"^(#{{1,6}})\s*{re.escape(name)}\s*$", re.IGNORECASE | re.MULTILINE)
+    heading_re = re.compile(
+        rf"^(#{{1,6}})\s*{re.escape(name)}\s*$", re.IGNORECASE | re.MULTILINE
+    )
     match = heading_re.search(text)
     if not match:
         return None
@@ -118,14 +120,18 @@ def find_section(text: str, name: str) -> str | None:
 
 def extract_table_field(text: str, field_name: str) -> str | None:
     """Extract a value from a two-column markdown table row like `| **Name** | value |`."""
-    pattern = re.compile(rf"\|\s*\*\*{re.escape(field_name)}\*\*\s*\|\s*([^|]+?)\s*\|", re.IGNORECASE)
+    pattern = re.compile(
+        rf"\|\s*\*\*{re.escape(field_name)}\*\*\s*\|\s*([^|]+?)\s*\|", re.IGNORECASE
+    )
     match = pattern.search(text)
     return match.group(1).strip() if match else None
 
 
 def extract_bullet_field(block: str, label: str) -> str | None:
     """Extract the single-line value of a `- **Label:** value` bullet."""
-    pattern = re.compile(rf"^-\s*\*\*{re.escape(label)}:?\*\*\s*(.+)$", re.IGNORECASE | re.MULTILINE)
+    pattern = re.compile(
+        rf"^-\s*\*\*{re.escape(label)}:?\*\*\s*(.+)$", re.IGNORECASE | re.MULTILINE
+    )
     match = pattern.search(block)
     return match.group(1).strip() if match else None
 
@@ -138,7 +144,9 @@ def snippet(text: str, limit: int = 60) -> str:
 
 def parse_id_blocks(section: str, prefix: str) -> list[IdBlock]:
     """Split a section into FR-n / AD-n blocks, honoring ~~struck~~ headings."""
-    heading_re = re.compile(rf"^#{{1,6}}\s*(~~\s*)?{prefix}-(\d+)\b.*$", re.IGNORECASE | re.MULTILINE)
+    heading_re = re.compile(
+        rf"^#{{1,6}}\s*(~~\s*)?{prefix}-(\d+)\b.*$", re.IGNORECASE | re.MULTILINE
+    )
     matches = list(heading_re.finditer(section))
     blocks: list[IdBlock] = []
     for i, match in enumerate(matches):
@@ -166,7 +174,12 @@ def check_numbering(blocks: list[IdBlock], prefix: str) -> list[Issue]:
     missing = [n for n in range(1, max(seen, default=0) + 1) if n not in seen]
     if missing:
         gaps = ", ".join(f"{prefix}-{n}" for n in missing)
-        issues.append(Issue("WARNING", f"{prefix} numbering has gaps ({gaps}) — ids must never be renumbered, only struck through"))
+        issues.append(
+            Issue(
+                "WARNING",
+                f"{prefix} numbering has gaps ({gaps}) — ids must never be renumbered, only struck through",
+            )
+        )
     return issues
 
 
@@ -179,10 +192,17 @@ def check_functional_requirements(section: str) -> list[Issue]:
     for block in blocks:
         if block.struck:
             continue
-        bullets = [line for line in block.body.splitlines() if line.strip().startswith("-")]
-        if not any(GWT_RE.search(line) and not PLACEHOLDER_RE.search(line) for line in bullets):
+        bullets = [
+            line for line in block.body.splitlines() if line.strip().startswith("-")
+        ]
+        if not any(
+            GWT_RE.search(line) and not PLACEHOLDER_RE.search(line) for line in bullets
+        ):
             issues.append(
-                Issue("ERROR", f"{block.block_id}: no filled Given/When/Then acceptance criterion")
+                Issue(
+                    "ERROR",
+                    f"{block.block_id}: no filled Given/When/Then acceptance criterion",
+                )
             )
     return issues
 
@@ -196,7 +216,12 @@ def check_architectural_decisions(section: str) -> tuple[list[Issue], list[str]]
     blocks = parse_id_blocks(section, "AD")
     if not blocks:
         return (
-            [Issue("WARNING", "no architectural decisions (AD-n headings) found — Feasibility Evidence has nothing to anchor")],
+            [
+                Issue(
+                    "WARNING",
+                    "no architectural decisions (AD-n headings) found — Feasibility Evidence has nothing to anchor",
+                )
+            ],
             [],
         )
     issues = check_numbering(blocks, "AD")
@@ -208,7 +233,11 @@ def check_architectural_decisions(section: str) -> tuple[list[Issue], list[str]]
         for label in ("Rationale", "Rejected alternatives"):
             value = extract_bullet_field(block.body, label)
             if value is None or is_placeholder_only(value):
-                issues.append(Issue("ERROR", f"{block.block_id}: missing or placeholder '{label}'"))
+                issues.append(
+                    Issue(
+                        "ERROR", f"{block.block_id}: missing or placeholder '{label}'"
+                    )
+                )
     return issues, active_ids
 
 
@@ -218,7 +247,12 @@ def check_data_model(spec_text: str) -> list[Issue]:
     if section is None:
         return []
     if is_placeholder_only(section):
-        return [Issue("ERROR", "'Data Model' is present but unfilled — fill it or delete the section entirely")]
+        return [
+            Issue(
+                "ERROR",
+                "'Data Model' is present but unfilled — fill it or delete the section entirely",
+            )
+        ]
     return []
 
 
@@ -240,12 +274,20 @@ def check_anchor_staleness(anchor: str, path_str: str) -> Issue | None:
             timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return Issue("WARNING", f"could not run git to check evidence anchor {anchor} for {path_str}")
+        return Issue(
+            "WARNING",
+            f"could not run git to check evidence anchor {anchor} for {path_str}",
+        )
     if result.returncode == 0:
         return None
     if result.returncode == 1:
-        return Issue("WARNING", f"evidence anchor is stale: {path_str} changed since {anchor} — re-verify")
-    return Issue("WARNING", f"could not resolve evidence anchor {anchor} for {path_str}")
+        return Issue(
+            "WARNING",
+            f"evidence anchor is stale: {path_str} changed since {anchor} — re-verify",
+        )
+    return Issue(
+        "WARNING", f"could not resolve evidence anchor {anchor} for {path_str}"
+    )
 
 
 def check_feasibility_evidence(section: str, ad_ids: list[str]) -> list[Issue]:
@@ -269,33 +311,70 @@ def check_feasibility_evidence(section: str, ad_ids: list[str]) -> list[Issue]:
             continue  # unfilled template lines are caught by the placeholder check
         refs = EVIDENCE_REF_RE.findall(stripped)
         if not refs:
-            issues.append(Issue("ERROR", f"evidence entry has no `path:line` reference: {snippet(stripped)}"))
+            issues.append(
+                Issue(
+                    "ERROR",
+                    f"evidence entry has no `path:line` reference: {snippet(stripped)}",
+                )
+            )
         anchor_match = VERIFIED_ANCHOR_RE.search(stripped)
         if not anchor_match:
             if VERIFIED_DATE_RE.search(stripped):
-                issues.append(Issue("ERROR", f"evidence entry has no git anchor ('verified YYYY-MM-DD @ <short-hash>'): {snippet(stripped)}"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"evidence entry has no git anchor ('verified YYYY-MM-DD @ <short-hash>'): {snippet(stripped)}",
+                    )
+                )
             else:
-                issues.append(Issue("ERROR", f"evidence entry has no 'verified YYYY-MM-DD @ <short-hash>' stamp: {snippet(stripped)}"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"evidence entry has no 'verified YYYY-MM-DD @ <short-hash>' stamp: {snippet(stripped)}",
+                    )
+                )
         else:
             try:
                 verified = date(*(int(g) for g in anchor_match.groups()[:3]))
             except ValueError:
-                issues.append(Issue("ERROR", f"evidence entry has a malformed verification date: {snippet(stripped)}"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"evidence entry has a malformed verification date: {snippet(stripped)}",
+                    )
+                )
             else:
                 if verified > date.today():
-                    issues.append(Issue("ERROR", f"evidence verification date is in the future: {snippet(stripped)}"))
+                    issues.append(
+                        Issue(
+                            "ERROR",
+                            f"evidence verification date is in the future: {snippet(stripped)}",
+                        )
+                    )
         anchor = anchor_match.group(4) if anchor_match else None
         for path_str, line_no in refs:
             path = Path(path_str)
             if not path.is_file():
-                issues.append(Issue("ERROR", f"evidence references a file that does not exist: {path_str} (run from the target repo root)"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"evidence references a file that does not exist: {path_str} (run from the target repo root)",
+                    )
+                )
                 continue
             try:
-                line_count = len(path.read_text(encoding="utf-8", errors="ignore").splitlines())
+                line_count = len(
+                    path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                )
             except OSError:
                 continue
             if int(line_no) > line_count:
-                issues.append(Issue("ERROR", f"evidence reference {path_str}:{line_no} is beyond end of file ({line_count} lines)"))
+                issues.append(
+                    Issue(
+                        "ERROR",
+                        f"evidence reference {path_str}:{line_no} is beyond end of file ({line_count} lines)",
+                    )
+                )
                 continue
             if anchor:
                 stale_issue = check_anchor_staleness(anchor, path_str)
@@ -328,13 +407,28 @@ def check_open_questions(section: str, status: str | None) -> list[Issue]:
     issues: list[Issue] = []
     classified_re = re.compile(r"\*\*\s*(blocking|non-blocking)\s*\*\*", re.IGNORECASE)
     for line in section.splitlines():
-        if re.match(r"\s*-\s*\[[ xX]?\]", line) and not classified_re.search(line) and not is_placeholder_only(line.split("]", 1)[-1]):
-            issues.append(Issue("WARNING", f"open question not classified blocking/non-blocking: {snippet(line)}"))
+        if (
+            re.match(r"\s*-\s*\[[ xX]?\]", line)
+            and not classified_re.search(line)
+            and not is_placeholder_only(line.split("]", 1)[-1])
+        ):
+            issues.append(
+                Issue(
+                    "WARNING",
+                    f"open question not classified blocking/non-blocking: {snippet(line)}",
+                )
+            )
     blocking = parse_blocking_questions(section)
     if status in ("ready", "in-progress", "implemented"):
-        issues += [Issue("ERROR", f"blocking open question in a '{status}' spec: {q}") for q in blocking]
+        issues += [
+            Issue("ERROR", f"blocking open question in a '{status}' spec: {q}")
+            for q in blocking
+        ]
     else:
-        issues += [Issue("INFO", f"blocking open question (prevents promotion to ready): {q}") for q in blocking]
+        issues += [
+            Issue("INFO", f"blocking open question (prevents promotion to ready): {q}")
+            for q in blocking
+        ]
     return issues
 
 
@@ -348,7 +442,11 @@ def check_sign_off(section: str, status: str | None) -> list[Issue]:
             continue
         unfilled = is_placeholder_only(value) or value.strip().lower() == "pending"
         if unfilled and status in ("ready", "in-progress", "implemented"):
-            issues.append(Issue("ERROR", f"spec status is '{status}' but '{label}' is still pending"))
+            issues.append(
+                Issue(
+                    "ERROR", f"spec status is '{status}' but '{label}' is still pending"
+                )
+            )
     return issues
 
 
@@ -356,17 +454,32 @@ def check_status(spec_text: str) -> tuple[list[Issue], str | None]:
     """Validate the header-table Status against the lifecycle values."""
     raw = extract_table_field(spec_text, "Status")
     if raw is None:
-        return [Issue("ERROR", "could not determine spec status from its header table")], None
+        return [
+            Issue("ERROR", "could not determine spec status from its header table")
+        ], None
     if is_placeholder_only(raw):
         return [Issue("ERROR", "spec status is an unfilled placeholder")], None
     normalized = raw.strip().lower()
     if normalized not in VALID_STATUSES:
-        return [Issue("ERROR", f"invalid status '{raw}' — expected one of: {', '.join(VALID_STATUSES)}")], None
+        return [
+            Issue(
+                "ERROR",
+                f"invalid status '{raw}' — expected one of: {', '.join(VALID_STATUSES)}",
+            )
+        ], None
     return [], normalized
 
 
-def check_discussion_log(spec_text: str) -> list[Issue]:
-    """WARN when the referenced discussion log does not exist on disk."""
+def check_discussion_log(spec_text: str, status: str | None) -> list[Issue]:
+    """WARN when the referenced discussion log does not exist on disk.
+
+    Only warns while the spec is in `draft` or `ready`: the log is an
+    ephemeral working document, and a spec in `in-progress`, `implemented`,
+    or `superseded` legitimately outlives it (it may have been deleted per
+    the ephemerality rule) — that is not a defect worth flagging.
+    """
+    if status not in ("draft", "ready"):
+        return []
     value = extract_table_field(spec_text, "Discussion log")
     if value is None or PLACEHOLDER_RE.search(value) or not value.endswith(".md"):
         return []
@@ -379,7 +492,9 @@ def check_placeholders_left(spec_text: str) -> list[Issue]:
     """WARN on any unfilled `{{...}}` placeholder remaining in the spec."""
     issues = []
     for match in PLACEHOLDER_RE.findall(spec_text):
-        issues.append(Issue("WARNING", f"unfilled placeholder left in spec: {snippet(match)}"))
+        issues.append(
+            Issue("WARNING", f"unfilled placeholder left in spec: {snippet(match)}")
+        )
     return issues
 
 
@@ -404,7 +519,12 @@ def validate(spec_text: str) -> list[Issue]:
     for name in ("Non-Goals", "Constraints"):
         body = find_section(spec_text, name)
         if body is not None and is_placeholder_only(body):
-            issues.append(Issue("WARNING", f"'{name}' is empty — confirm the discussion log genuinely states none"))
+            issues.append(
+                Issue(
+                    "WARNING",
+                    f"'{name}' is empty — confirm the discussion log genuinely states none",
+                )
+            )
 
     fr_section = find_section(spec_text, "Functional Requirements")
     if fr_section is not None:
@@ -430,7 +550,7 @@ def validate(spec_text: str) -> list[Issue]:
     if sign_off_section is not None:
         issues += check_sign_off(sign_off_section, status)
 
-    issues += check_discussion_log(spec_text)
+    issues += check_discussion_log(spec_text, status)
     issues += check_placeholders_left(spec_text)
 
     return issues
@@ -463,7 +583,9 @@ def print_report(issues: list[Issue], spec_path: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Returns 0 if no ERROR-level issue was found, else 1."""
-    parser = argparse.ArgumentParser(description="Validate a spec against its template contract.")
+    parser = argparse.ArgumentParser(
+        description="Validate a spec against its template contract."
+    )
     parser.add_argument("spec", type=Path, help="Path to the spec markdown file")
     args = parser.parse_args(argv)
 

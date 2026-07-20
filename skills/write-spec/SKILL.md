@@ -16,14 +16,28 @@ including the status lifecycle and sign-off contract described in its HTML comme
 
 ### 1. Resolve the input
 
-Identify the discussion log to compile:
-- If the user names one, use it.
+Identify the source material to compile from:
+- If the user names a discussion log, use it.
 - Otherwise, find the most relevant log under `specs/discussions/` (most recently
   edited, or matching the topic under discussion in the conversation).
-- If no log exists and the conversation itself contains no structured discussion
-  (decisions, validated facts, rejected alternatives), **refuse**. Say this skill
-  formalizes an existing discussion and does not conduct one — direct the user to
-  run the discussion first.
+- **Direct mode**: when the user asks to write the spec directly, or no log exists
+  but the conversation itself already contains the substance (decisions, validated
+  facts, rejected alternatives, constraints), compile straight from the
+  conversation instead of a log — no `/brainstorm` session is required first.
+- **Refuse** only when there is no log *and* no substantive discussion in the
+  conversation. Say this skill formalizes an existing discussion and does not
+  conduct one — direct the user to run the discussion first (or state directly
+  what's missing before it can compile).
+
+**Direct-mode adjustments** (everything else in this protocol is unchanged):
+- Step 2's gap gate runs against the conversation's content instead of a log
+  file — unresolved points block compilation exactly the same way.
+- Step 3's verification is all-fresh: there is no prior anchor to carry
+  forward, so every codebase claim is verified now rather than diffed from an
+  earlier check.
+- The header's `Discussion log` field is set to
+  `none — compiled directly from conversation` (a non-`.md` value the
+  validator already tolerates).
 
 ### 2. Gap gate — run before writing anything
 
@@ -78,6 +92,10 @@ Fill `templates/spec-template.md` exactly, with nothing invented:
 
 ### 5. Number and place the file
 
+Artifact directories default to `specs/` and `plans/`; if the target repo's
+CLAUDE.md claude-planner block declares different paths in its config line,
+use those instead.
+
 - Scan `specs/` for existing `NNNN-*.md` files; the new spec's id is the next
   integer in sequence, zero-padded to 4 digits.
 - Path: `specs/NNNN-<slug>.md`, slug derived from the topic.
@@ -89,7 +107,7 @@ Fill `templates/spec-template.md` exactly, with nothing invented:
 Run, from the target repository root (so evidence paths resolve):
 
 ```
-python "${CLAUDE_PLUGIN_ROOT}/skills/write-spec/scripts/validate_spec.py" <spec-file>
+uv run --no-project python "${CLAUDE_PLUGIN_ROOT}/skills/write-spec/scripts/validate_spec.py" <spec-file>
 ```
 
 Fix every reported error before presenting anything to the user; treat
