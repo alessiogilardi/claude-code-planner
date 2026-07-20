@@ -24,6 +24,10 @@ now; it is the exact shape of the entry this skill appends to the spec.
 
 ## 1. Entry gate
 
+Artifact directories default to `specs/` and `plans/`; if the target repo's
+CLAUDE.md claude-planner block declares different paths in its config line,
+use those instead.
+
 Locate the plan (named by the user, or the most recently modified file in
 `plans/`) and its source spec from the plan's **Source spec** header field.
 Refuse, naming exactly which condition fails, unless all hold:
@@ -44,10 +48,19 @@ anything you can check yourself:
 - **Full suite**: run the project's test command, per the target project's
   own instructions.
 - **File discipline**: where a baseline is identifiable (the user names a
-  base commit or branch, or the plan's extraction date pins one), check via
-  `git diff --name-only <base>..HEAD` that no files outside the per-task
-  **Files** lists were touched. If no baseline is identifiable, record this
-  item as *not mechanically verified* — do not silently pass it.
+  base commit or branch, or the plan's extraction date pins one), get the
+  touched files via `git diff --name-only <base>..HEAD` and sort each into
+  one of three buckets — a binary pass/fail is too blunt to be practical:
+  1. **In a per-task Files list** → pass.
+  2. **Standard ancillary allowlist** → auto-accepted, reported as INFO:
+     package `__init__.py` re-export files, lockfiles (`uv.lock`,
+     `package-lock.json`, `poetry.lock`, …), `conftest.py`, and
+     formatting-only churn produced by the project's own pre-commit tooling.
+  3. **Anything else** → requires the user's confirmation before closing; if
+     accepted, record it as a deviation in the changelog entry's
+     "Deviations from plan" field. Red only if the user rejects it.
+  If no baseline is identifiable, record this item as *not mechanically
+  verified* — do not silently pass it.
 - **Remaining DoD checklist items** (lint, type checks, project-standard
   commands): run each one that has a runnable command; items that cannot be
   run are reported as *requires user confirmation*, never assumed green.
@@ -75,6 +88,12 @@ Only when every DoD item is green or explicitly accepted by the user:
    user's alone: write the new status only on their explicit confirmation —
    you are the pen, not the authority — and record who confirmed and when
    in the changelog entry.
+3. Once the user has confirmed the flip, **propose** deleting the now-executed
+   plan file and its source discussion log — the spec is the only permanent
+   artifact; both are ephemeral once the spec they fed is `implemented`.
+   Deletion happens only on the user's separate, explicit confirmation, never
+   automatically. Note the cleanup in the conversation itself, not in the
+   spec's Changelog entry.
 
 All artifact content is written in English regardless of the conversation
 language. This is the last stage of the pipeline — there is no downstream

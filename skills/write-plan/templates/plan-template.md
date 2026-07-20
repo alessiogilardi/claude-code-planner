@@ -1,6 +1,7 @@
 <!--
-PLAN — derived artifact, disposable after implementation. Extracted from a spec that is
-in status "ready"; never edited to diverge from the spec (amend the spec, re-extract).
+PLAN — derived artifact, disposable after implementation and deletable after
+/close-plan. Extracted from a spec that is in status "ready"; never edited to diverge
+from the spec (amend the spec, re-extract).
 The spec fixes behavior and structure; every decision this plan makes on its own
 (naming, signatures, decomposition) is confined to and recorded in Design Decisions.
 Written for an implementer that STOPS ON ANY AMBIGUITY — whichever implementer the
@@ -104,7 +105,7 @@ If a sentence could be read two ways, it is a defect in this document.
 
 - [ ] All acceptance criteria of {{FR-x, FR-y, ...}} verified by passing tests
 - [ ] Every task's test spec implemented and green; full test suite passes
-- [ ] No files touched outside the per-task Files lists
+- [ ] No files touched outside the per-task Files lists (standard ancillary files excepted — see close-plan)
 - [ ] Type hints on all new/modified signatures; docstrings in English (Google style)
 - [ ] {{project-standard items: lint/format command, build command, ...}}
 - [ ] Plan followed without ambiguity — any deviation was reported, not improvised
