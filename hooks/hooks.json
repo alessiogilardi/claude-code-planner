@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/validate_artifact.py\"",
+            "command": "uv run --no-project python \"${CLAUDE_PLUGIN_ROOT}/hooks/validate_artifact.py\"",
             "timeout": 30
           }
         ]
