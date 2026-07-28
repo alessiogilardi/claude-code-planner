@@ -26,8 +26,10 @@ Bump the plugin version (SemVer; `breaking` aliases `major`), from the repo root
 
 ```
 uv run --no-project python scripts/bump_version.py major|minor|patch|breaking "<changelog summary>"
-uv run --no-project python scripts/bump_version.py tag     # after committing the bump via the commit skill
-uv run --no-project python scripts/bump_version.py check   # assert the version files agree
+uv run --no-project python scripts/bump_version.py auto     # derive minor/patch from gitmoji commits since the last v-tag
+uv run --no-project python scripts/bump_version.py tag      # after committing the bump via the commit skill
+uv run --no-project python scripts/bump_version.py check    # assert the version files agree
+uv run --no-project python scripts/bump_version.py verify-release  # pre-push gate brain (used by .githooks/pre-push)
 ```
 
 Run the test suite from the repo root:
@@ -56,6 +58,10 @@ Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing histor
 
 **The plugin version is pinned in three files, kept in lockstep by one script.** The same SemVer string lives in `.claude-plugin/plugin.json` (the source of truth), `.claude-plugin/marketplace.json` (`plugins[name].version`), and `pyproject.toml` (`[project] version`). `scripts/bump_version.py` is the only sanctioned way to move it: `major|minor|patch` (with `breaking` as a `major` alias) rewrites all three and prepends a dated `CHANGELOG.md` entry under `## [Unreleased]`; it refuses to bump from a drifted state. **Tagging is a deliberate second phase** — the script never commits (commits go only through the `commit` skill) and never pushes; you run `bump_version.py tag` *after* committing the bump, and it guards that the version files are committed and the `vX.Y.Z` tag does not already exist before creating an annotated tag on HEAD. `tests/test_version_sync.py` asserts the three files agree and that `CHANGELOG.md` documents the current version, so the unconditional pre-commit pytest gate catches any hand-edit that drifts them.
 
+**The bump level can be auto-derived from gitmoji, but never a major.** `bump_version.py auto` reads the commit subjects since the last `v*` tag (or all of history if none exists), maps each gitmoji prefix to a level via `GITMOJI_LEVEL` (✨/🏗️/🏷️ → minor; 🐛/♻️/🔥/… → patch; 📝/✅/🔧/… → none; anything unmapped → patch), and applies the highest — capped at `minor`. A breaking change is never auto-selected: it stays the deliberate, human-confirmed `bump_version.py major` path, because gitmoji carries no reliable breaking marker and the user alone signs a major. Versioning is a *release* concern, not a per-commit one — `auto` aggregates everything since the last tag into one bump, so establishing that baseline is why each release must be tagged (`bump_version.py tag`). **`GITMOJI_LEVEL` is coupled to the `commit` skill's emoji vocabulary** — if that skill's gitmoji table changes, mirror it here. The gitmoji subjects (and the em-dash in messages) force `_git` to decode as UTF-8 and the CLI entry point to reconfigure stdout/stderr to UTF-8, so the tool works under Windows' cp1252 default; keep both.
+
+**Auto-bump is enforced at push time by a local pre-push hook.** `.githooks/pre-push` (a maintainer hook enabled via the same `core.hooksPath=.githooks` as `pre-commit`, not part of the plugin's distributed `hooks/`) fires only when `main` is among the pushed refs, and delegates entirely to `bump_version.py verify-release`. That command compares the applied bump (last `v*` tag → current version, classified by `actual_bump_level`) against the level `aggregate_level` requires for the commits since that tag: it **blocks the push** when a release is due but the version was not bumped enough, and passes when the bump is sufficient or over-sufficient (a manual `major` satisfies a `minor` requirement). Two invariants mirror `pre-commit`: it is **fail-open on a missing toolchain** (no `uv` on PATH → warn and allow, never block a push on an unequipped machine) and **skips cleanly when no `v*` tag exists yet** (the baseline is not established — it never blocks the first release). The hook is coupled to `verify-release`'s exit-code contract (0 = ok, 1 = release due) and to the `main` branch name.
+
 **Behavioral rules the skills enforce** (keep intact when editing):
 - No stage trusts its input: each skill gate-checks the previous artifact and refuses with a precise gap list instead of filling holes (`write-spec` step 2 gap gate; `write-plan` step 1 entry gate).
 - The spec is the source of truth; plans are disposable and regenerated wholesale, never hand-patched. On regeneration after partial implementation, FRs whose acceptance tests already exist and pass are marked `already satisfied` in Traceability instead of re-planned. FRs are never renumbered; removed FRs are struck through, specs are superseded, never deleted.
@@ -81,7 +87,8 @@ skills/write-spec/scripts/      # validate_spec.py (invoked via ${CLAUDE_PLUGIN_
 skills/write-plan/scripts/      # validate_plan.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md)
 skills/bootstrap/scripts/       # bootstrap.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md), --specs-dir/--plans-dir flags
 skills/bootstrap/templates/     # claude-md-section.md — the exact block bootstrap.py writes, markers included
-scripts/bump_version.py         # maintainer dev-tool: bump the version across the 3 files + CHANGELOG, then tag (not a plugin deliverable)
+scripts/bump_version.py         # maintainer dev-tool: bump the version (manual or `auto`), tag, and the pre-push `verify-release` gate (not a plugin deliverable)
+.githooks/pre-push              # maintainer hook (core.hooksPath): blocks pushing main when a release is due — delegates to `bump_version.py verify-release`
 CHANGELOG.md                    # Keep-a-Changelog history; release entries written by bump_version.py
 tests/                          # conftest.py (loads scripts as modules), test_*.py, fixtures/ — run via `uv run pytest tests/ -q`
 ```

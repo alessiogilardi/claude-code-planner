@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Git pre-push hook: when pushing the main branch, refuse the push if the
+# commits since the last release tag warrant a version bump that has not been
+# applied. All the logic lives in scripts/bump_version.py (`verify-release`);
+# this hook is a thin router that only fires for main.
+#
+# Enable once per clone with:
+#   git config core.hooksPath .githooks
+#
+# Runs via `uv run` against this repo's pyproject.toml dev group, mirroring
+# the pre-commit hook. Bypass in an emergency with `git push --no-verify`.
+set -uo pipefail
+
+# Fail-open if the toolchain is unavailable: warn and allow rather than block
+# a push on a machine without uv installed.
+if ! command -v uv >/dev/null 2>&1; then
+  printf 'pre-push: uv not found on PATH — skipping version-release check.\n' >&2
+  exit 0
+fi
+
+# stdin lines: <local ref> <local sha> <remote ref> <remote sha>.
+# Only gate when the main branch is among the refs being pushed.
+pushing_main=0
+while read -r local_ref _local_sha _remote_ref _remote_sha; do
+  if [[ "${local_ref}" == "refs/heads/main" ]]; then
+    pushing_main=1
+  fi
+done
+
+if [[ ${pushing_main} -eq 0 ]]; then
+  exit 0
+fi
+
+repo_root="$(git rev-parse --show-toplevel)"
+if ! uv run --no-project python "${repo_root}/scripts/bump_version.py" verify-release; then
+  printf '\npre-push: a release is due for main — push aborted.\n' >&2
+  exit 1
+fi
+
+exit 0

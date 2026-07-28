@@ -16,11 +16,18 @@ Usage (run from the repository root)::
     # 1. Rewrite the three files + prepend a CHANGELOG entry. No commit, no tag.
     uv run --no-project python scripts/bump_version.py minor "Add versioning"
 
+    # ...or let gitmoji commits since the last v-tag decide the level (never
+    # major — a breaking change stays the manual `major` command above):
+    uv run --no-project python scripts/bump_version.py auto
+
     # 2. Commit the bump with the /commit skill, then tag the committed bump.
     uv run --no-project python scripts/bump_version.py tag
 
     # Verify the three files agree (also enforced by the test suite).
     uv run --no-project python scripts/bump_version.py check
+
+    # Pre-push gate for main: fail if a release is due but was not applied.
+    uv run --no-project python scripts/bump_version.py verify-release
 
 Tagging is a separate step on purpose: an annotated tag must point at the
 commit that *contains* the bump, and this repository creates commits only
@@ -49,6 +56,38 @@ PLUGIN_NAME = "claude-planner"
 
 # CLI keyword -> SemVer component to increment. ``breaking`` mirrors ``major``.
 LEVELS = {"major": "major", "breaking": "major", "minor": "minor", "patch": "patch"}
+
+# Severity ranking, shared by the auto-level and release-adequacy logic.
+RANK = {"none": 0, "patch": 1, "minor": 2, "major": 3}
+
+# Gitmoji prefix -> the auto-bump level it implies. The `auto` command never
+# emits `major`: a breaking change is a deliberate, human-confirmed act via
+# `bump_version.py major` (gitmoji carries no reliable breaking marker).
+# Anything unmapped defaults to `patch` (a shipped change of unknown weight);
+# entries below that are release-irrelevant map to `none`.
+GITMOJI_LEVEL = {
+    "✨": "minor",  # new feature
+    "🎉": "minor",  # initial / notable capability
+    "🌱": "minor",  # seed data
+    "🏗️": "minor",  # architectural change
+    "🏷️": "minor",  # new/updated public types
+    "🐛": "patch",  # bug fix
+    "🩹": "patch",  # simple fix
+    "🚑️": "patch",  # critical hotfix
+    "♻️": "patch",  # refactor
+    "⚡️": "patch",  # performance
+    "🔒️": "patch",  # security fix
+    "🔥": "patch",  # removal (breaking removals need a manual major)
+    "⏪️": "patch",  # revert
+    "📦": "patch",  # dependency change
+    "📝": "none",  # docs only
+    "✅": "none",  # tests only
+    "🔧": "none",  # config / tooling
+    "💄": "none",  # formatting
+    "💡": "none",  # comments
+    "🚚": "none",  # move / rename
+}
+_DEFAULT_SUBJECT_LEVEL = "patch"
 
 _SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 # The [project] version line in pyproject.toml (there is exactly one).
@@ -86,6 +125,82 @@ def next_version(current: str, level: str) -> str:
     if component == "minor":
         return f"{major}.{minor + 1}.0"
     return f"{major}.{minor}.{patch + 1}"
+
+
+def level_for_subject(subject: str) -> str:
+    """Map a gitmoji commit subject to its auto-bump level.
+
+    Matching ignores the U+FE0F variation selector so ``♻️`` and ``♻`` are
+    treated identically. Unrecognised prefixes fall back to
+    :data:`_DEFAULT_SUBJECT_LEVEL`.
+    """
+    normalized = subject.strip().replace("️", "")
+    for emoji, level in GITMOJI_LEVEL.items():
+        if normalized.startswith(emoji.replace("️", "")):
+            return level
+    return _DEFAULT_SUBJECT_LEVEL
+
+
+def aggregate_level(subjects: list[str]) -> str:
+    """Return the highest-severity level implied by ``subjects``.
+
+    ``none`` when the list is empty or every subject is release-irrelevant.
+    Never returns ``major`` — auto-bumping stops at ``minor`` by design.
+    """
+    best = "none"
+    for subject in subjects:
+        level = level_for_subject(subject)
+        if RANK[level] > RANK[best]:
+            best = level
+    return best
+
+
+def actual_bump_level(old: str, new: str) -> str:
+    """Classify the SemVer distance from ``old`` to ``new``.
+
+    Returns ``none`` if equal, else the highest component that increased, or
+    raises if ``new`` is not strictly ahead of ``old``.
+    """
+    old_parts = _SEMVER_RE.match(old)
+    new_parts = _SEMVER_RE.match(new)
+    if old_parts is None or new_parts is None:
+        raise BumpError(f"invalid version comparison: {old!r} -> {new!r}")
+    o = tuple(int(p) for p in old_parts.groups())
+    n = tuple(int(p) for p in new_parts.groups())
+    if n == o:
+        return "none"
+    if n < o:
+        raise BumpError(f"version went backwards: {old} -> {new}")
+    if n[0] != o[0]:
+        return "major"
+    if n[1] != o[1]:
+        return "minor"
+    return "patch"
+
+
+def evaluate_release(base: str, current: str, subjects: list[str]) -> tuple[bool, str]:
+    """Decide whether ``current`` bumps enough for the commits since a release.
+
+    Args:
+        base: The version at the last release tag.
+        current: The version pinned in the working tree now.
+        subjects: Commit subjects added since ``base``.
+
+    Returns:
+        ``(ok, message)``. ``ok`` is False when the required level exceeds the
+        bump actually applied — i.e. a release is due but was not performed.
+    """
+    required = aggregate_level(subjects)
+    applied = actual_bump_level(base, current)
+    if RANK[applied] >= RANK[required]:
+        if required == "none":
+            return True, f"No version-affecting commits since {base}."
+        return True, f"OK: {applied} bump covers the required {required}."
+    return False, (
+        f"{len(subjects)} commit(s) since {base} require a {required} bump, "
+        f"but the version is still {current} ({applied or 'unchanged'}). "
+        f'Run: bump_version.py auto   (or bump_version.py major "..." if breaking).'
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -186,11 +301,15 @@ def _prepend_changelog(new: str, level: str, summary: str) -> None:
 # Git (tag phase only)
 # --------------------------------------------------------------------------- #
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    # Force UTF-8: git subjects carry gitmoji, and the Windows default
+    # (cp1252) cannot decode them — decoding must not depend on the locale.
     return subprocess.run(
         ["git", *args],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -207,10 +326,34 @@ def _tracked_files_dirty() -> list[str]:
     return [line[3:] for line in result.stdout.splitlines() if line.strip()]
 
 
+def _last_release_tag() -> str | None:
+    """Return the most recent ``v*`` tag reachable from HEAD, or None."""
+    result = _git("describe", "--tags", "--abbrev=0", "--match", "v*")
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def commits_since_last_release() -> tuple[str | None, list[str]]:
+    """Return ``(base_version, subjects)`` for commits since the last v-tag.
+
+    ``base_version`` is None when no ``v*`` tag exists yet (the baseline is
+    not established); ``subjects`` is then the full reachable history.
+    """
+    tag = _last_release_tag()
+    revision_range = f"{tag}..HEAD" if tag else "HEAD"
+    result = _git("log", "--no-merges", "--format=%s", revision_range)
+    subjects = [line for line in result.stdout.splitlines() if line.strip()]
+    base = tag[1:] if tag else None
+    return base, subjects
+
+
 # --------------------------------------------------------------------------- #
 # Commands
 # --------------------------------------------------------------------------- #
-def cmd_bump(level: str, summary: str) -> int:
+def _apply_bump(level: str, summary: str) -> str:
+    """Write ``level``'s bump across the version files + CHANGELOG.
+
+    Returns the new version string. Raises on drift (via ``synced_version``).
+    """
     current = synced_version()
     new = next_version(current, level)
 
@@ -224,6 +367,11 @@ def cmd_bump(level: str, summary: str) -> int:
     print(f"  {MARKETPLACE_JSON.relative_to(REPO_ROOT)}")
     print(f"  {PYPROJECT_TOML.relative_to(REPO_ROOT)}")
     print(f"  {CHANGELOG.relative_to(REPO_ROOT)}")
+    return new
+
+
+def cmd_bump(level: str, summary: str) -> int:
+    _apply_bump(level, summary)
     print()
     print("Next: review, commit with the /commit skill, then run:")
     print("  uv run --no-project python scripts/bump_version.py tag")
@@ -259,6 +407,51 @@ def cmd_check() -> int:
     return 0
 
 
+def cmd_auto(summary: str) -> int:
+    """Compute the level from commits since the last release and apply it.
+
+    Never selects ``major`` — a breaking change stays a manual
+    ``bump_version.py major``.
+    """
+    base, subjects = commits_since_last_release()
+    origin = f"v{base}" if base else "the start of history"
+    level = aggregate_level(subjects)
+
+    print(f"Scanned {len(subjects)} commit(s) since {origin}: detected {level}.")
+    driving = [s for s in subjects if level_for_subject(s) == level]
+    for subject in driving:
+        print(f"  {subject}")
+
+    if level == "none":
+        print("No version-affecting commits. Nothing to bump.")
+        return 0
+
+    if not summary:
+        summary = f"Release aggregating {len(subjects)} commit(s) since {origin}."
+    _apply_bump(level, summary)
+    print()
+    print("Review CHANGELOG.md, commit with the /commit skill, then run:")
+    print("  uv run --no-project python scripts/bump_version.py tag")
+    return 0
+
+
+def cmd_verify_release() -> int:
+    """Pre-push gate: fail if a release is due for `main` but was not applied.
+
+    Fail-open when no baseline tag exists yet (the versioning baseline is not
+    established) — it never blocks the very first release.
+    """
+    base, subjects = commits_since_last_release()
+    if base is None:
+        print("verify-release: no v* tag yet — skipping (tag v0.1.0 to start).")
+        return 0
+
+    current = synced_version()
+    ok, message = evaluate_release(base, current, subjects)
+    print(f"verify-release: {message}")
+    return 0 if ok else 1
+
+
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -277,8 +470,19 @@ def _build_parser() -> argparse.ArgumentParser:
             help="one-line changelog summary of what changed",
         )
 
+    auto_parser = sub.add_parser(
+        "auto", help="bump minor/patch from gitmoji commits since the last v-tag"
+    )
+    auto_parser.add_argument(
+        "summary", nargs="*", help="one-line changelog summary (default: synthesised)"
+    )
+
     sub.add_parser("tag", help="create the annotated vX.Y.Z tag on HEAD")
     sub.add_parser("check", help="verify the three files pin the same version")
+    sub.add_parser(
+        "verify-release",
+        help="pre-push gate: fail if a release is due for main but not applied",
+    )
     return parser
 
 
@@ -289,6 +493,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_tag()
         if args.command == "check":
             return cmd_check()
+        if args.command == "verify-release":
+            return cmd_verify_release()
+        if args.command == "auto":
+            return cmd_auto(" ".join(args.summary).strip())
         summary = " ".join(args.summary).strip() or "_No summary provided._"
         return cmd_bump(args.command, summary)
     except BumpError as exc:
@@ -296,5 +504,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _force_utf8_streams() -> None:
+    """Make stdout/stderr UTF-8 so gitmoji subjects print on any locale.
+
+    Kept out of ``main`` so importing the module (tests) never mutates the
+    interpreter's global streams.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 if __name__ == "__main__":
+    _force_utf8_streams()
     raise SystemExit(main())

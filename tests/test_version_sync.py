@@ -139,3 +139,91 @@ def test_bump_refuses_when_files_drift(isolated_repo: ModuleType) -> None:
     mod._set_pyproject_version("0.9.9")  # force drift
     with pytest.raises(mod.BumpError, match="drift"):
         mod.cmd_bump("minor", "whatever")
+
+
+# --------------------------------------------------------------------------- #
+# Auto-level from gitmoji commit subjects (pure)
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    ("subject", "expected"),
+    [
+        ("✨ Add a feature", "minor"),
+        ("🏗️ Restructure the pipeline", "minor"),  # with variation selector
+        ("🐛 Fix a bug", "patch"),
+        ("🔥 Remove dead code", "patch"),  # removal is patch, never auto-major
+        ("📝 Document the thing", "none"),
+        ("✅ Add tests", "none"),
+        ("🚀 Unknown emoji", "patch"),  # unmapped -> conservative default
+    ],
+)
+def test_level_for_subject(
+    bump_version_module: ModuleType, subject: str, expected: str
+) -> None:
+    assert bump_version_module.level_for_subject(subject) == expected
+
+
+def test_aggregate_level_takes_the_highest(bump_version_module: ModuleType) -> None:
+    mod = bump_version_module
+    assert mod.aggregate_level(["🐛 fix", "✨ feat", "📝 docs"]) == "minor"
+    assert mod.aggregate_level(["🐛 fix", "♻️ refactor"]) == "patch"
+    assert mod.aggregate_level(["📝 docs", "✅ tests"]) == "none"
+    assert mod.aggregate_level([]) == "none"
+
+
+def test_aggregate_level_never_returns_major(bump_version_module: ModuleType) -> None:
+    # Even a removal + architectural change tops out at minor for `auto`.
+    assert bump_version_module.aggregate_level(["🔥 rm", "🏗️ rearchitect"]) == "minor"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("0.1.0", "0.1.0", "none"),
+        ("0.1.0", "0.1.1", "patch"),
+        ("0.1.0", "0.2.0", "minor"),
+        ("0.1.0", "1.0.0", "major"),
+    ],
+)
+def test_actual_bump_level(
+    bump_version_module: ModuleType, old: str, new: str, expected: str
+) -> None:
+    assert bump_version_module.actual_bump_level(old, new) == expected
+
+
+def test_actual_bump_level_rejects_backwards(bump_version_module: ModuleType) -> None:
+    with pytest.raises(bump_version_module.BumpError):
+        bump_version_module.actual_bump_level("0.2.0", "0.1.0")
+
+
+# --------------------------------------------------------------------------- #
+# Release adequacy (pre-push gate brain, pure)
+# --------------------------------------------------------------------------- #
+def test_evaluate_release_blocks_missing_bump(bump_version_module: ModuleType) -> None:
+    ok, message = bump_version_module.evaluate_release(
+        "0.1.0", "0.1.0", ["✨ Add a feature"]
+    )
+    assert ok is False
+    assert "minor" in message
+
+
+def test_evaluate_release_accepts_sufficient_bump(
+    bump_version_module: ModuleType,
+) -> None:
+    ok, _ = bump_version_module.evaluate_release("0.1.0", "0.2.0", ["✨ feat"])
+    assert ok is True
+
+
+def test_evaluate_release_allows_over_bump(bump_version_module: ModuleType) -> None:
+    # A manual major satisfies a merely-patch requirement.
+    ok, _ = bump_version_module.evaluate_release("0.1.0", "1.0.0", ["🐛 fix"])
+    assert ok is True
+
+
+def test_evaluate_release_ok_when_no_releasable_commits(
+    bump_version_module: ModuleType,
+) -> None:
+    ok, message = bump_version_module.evaluate_release(
+        "0.1.0", "0.1.0", ["📝 docs", "✅ tests"]
+    )
+    assert ok is True
+    assert "No version-affecting commits" in message
