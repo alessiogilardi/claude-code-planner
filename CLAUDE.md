@@ -22,6 +22,14 @@ uv run --no-project python skills/bootstrap/scripts/bootstrap.py [target_claude_
 
 Exit code 0 unless an ERROR-level issue is found; WARNING/INFO never fail it.
 
+Bump the plugin version (SemVer; `breaking` aliases `major`), from the repo root:
+
+```
+uv run --no-project python scripts/bump_version.py major|minor|patch|breaking "<changelog summary>"
+uv run --no-project python scripts/bump_version.py tag     # after committing the bump via the commit skill
+uv run --no-project python scripts/bump_version.py check   # assert the version files agree
+```
+
 Run the test suite from the repo root:
 
 ```
@@ -45,6 +53,8 @@ Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing histor
 **The auto-validation hook is a third validator consumer.** `hooks/hooks.json` registers a `PostToolUse` hook (matcher `Write|Edit|MultiEdit`, referenced from `plugin.json` via `"hooks": "./hooks/hooks.json"`) that runs `hooks/validate_artifact.py` after every edit. The dispatcher is a thin router: on a spec (default `specs/NNNN-*.md`, excluding its `discussions/` subtree) it runs `validate_spec.py`; on a plan (default `plans/*-plan.md`) it reads the plan's `| **Source spec** |` header, resolves the spec, and runs `validate_plan.py` — both with the target repo root as cwd — surfacing any ERROR report back to Claude via `hookSpecificOutput.additionalContext`. It closes the gap where amendment-mode or manual/out-of-band edits bypass the skills' step-6 gate. Two invariants are load-bearing: it is **fail-open** (any internal error exits 0 with no output, so a dispatcher bug never blocks an edit in any repo) and **non-blocking** (PostToolUse cannot undo the write; it only injects context, never a block decision). The dispatcher is coupled to the validators' file locations, their argv contract (`<spec>` / `<plan> <spec>`), their exit-code semantics (0 = no ERROR, 1 = ERROR), and the plan template's `Source spec` field name — any change to those must be mirrored in `validate_artifact.py`.
 
 **Artifact directories are configurable, via one shared config line.** `bootstrap.py` accepts `--specs-dir`/`--plans-dir` (default `specs`/`plans`; the discussions dir is always `<specs-dir>/discussions`) and writes them into the managed `CLAUDE.md` block as `<!-- claude-planner:config specs-dir=... plans-dir=... -->`, right after the start marker — always emitted, defaults included. `templates/claude-md-section.md` is correspondingly tokenized (`{{specs_dir}}`/`{{plans_dir}}`), substituted by plain `str.replace` in `bootstrap.py` — determinism is unchanged, just parameterized. Re-running `bootstrap.py` without the flags preserves a previously configured value read back from that config line; an explicitly passed flag always wins. `hooks/validate_artifact.py`'s `resolve_artifact_dirs`/`classify` read the same config line (falling back to `specs`/`plans` on any absence or parse problem) to decide which files count as artifacts. **The config-line format is shared three ways** — `bootstrap.py`, `templates/claude-md-section.md`, and `hooks/validate_artifact.py` — any change to its shape or default fallback must be mirrored in all three.
+
+**The plugin version is pinned in three files, kept in lockstep by one script.** The same SemVer string lives in `.claude-plugin/plugin.json` (the source of truth), `.claude-plugin/marketplace.json` (`plugins[name].version`), and `pyproject.toml` (`[project] version`). `scripts/bump_version.py` is the only sanctioned way to move it: `major|minor|patch` (with `breaking` as a `major` alias) rewrites all three and prepends a dated `CHANGELOG.md` entry under `## [Unreleased]`; it refuses to bump from a drifted state. **Tagging is a deliberate second phase** — the script never commits (commits go only through the `commit` skill) and never pushes; you run `bump_version.py tag` *after* committing the bump, and it guards that the version files are committed and the `vX.Y.Z` tag does not already exist before creating an annotated tag on HEAD. `tests/test_version_sync.py` asserts the three files agree and that `CHANGELOG.md` documents the current version, so the unconditional pre-commit pytest gate catches any hand-edit that drifts them.
 
 **Behavioral rules the skills enforce** (keep intact when editing):
 - No stage trusts its input: each skill gate-checks the previous artifact and refuses with a precise gap list instead of filling holes (`write-spec` step 2 gap gate; `write-plan` step 1 entry gate).
@@ -71,5 +81,7 @@ skills/write-spec/scripts/      # validate_spec.py (invoked via ${CLAUDE_PLUGIN_
 skills/write-plan/scripts/      # validate_plan.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md)
 skills/bootstrap/scripts/       # bootstrap.py (invoked via ${CLAUDE_PLUGIN_ROOT} in SKILL.md), --specs-dir/--plans-dir flags
 skills/bootstrap/templates/     # claude-md-section.md — the exact block bootstrap.py writes, markers included
+scripts/bump_version.py         # maintainer dev-tool: bump the version across the 3 files + CHANGELOG, then tag (not a plugin deliverable)
+CHANGELOG.md                    # Keep-a-Changelog history; release entries written by bump_version.py
 tests/                          # conftest.py (loads scripts as modules), test_*.py, fixtures/ — run via `uv run pytest tests/ -q`
 ```

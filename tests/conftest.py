@@ -64,6 +64,12 @@ def validate_artifact_module() -> ModuleType:
     return _load_module("validate_artifact", REPO_ROOT / "hooks/validate_artifact.py")
 
 
+@pytest.fixture(scope="session")
+def bump_version_module() -> ModuleType:
+    """The version-bump script, loaded as a module for unit-level tests."""
+    return _load_module("bump_version", REPO_ROOT / "scripts/bump_version.py")
+
+
 @pytest.fixture
 def repo_root() -> Path:
     """Root of the claude-planner repository."""
