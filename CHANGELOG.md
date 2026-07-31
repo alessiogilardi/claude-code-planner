@@ -9,6 +9,9 @@ context by hand as needed.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-07-31
+- (patch) Fix plugin.json double-loading hooks.json
+
 ## [0.1.1] - 2026-07-31
 - (patch) Release aggregating 3 commit(s) since v0.1.0.
 
