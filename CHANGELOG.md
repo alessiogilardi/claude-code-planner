@@ -9,5 +9,8 @@ context by hand as needed.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-07-31
+- (patch) Release aggregating 3 commit(s) since v0.1.0.
+
 ## [0.1.0] - 2026-07-28
 - (initial) First tracked release of the Spec-Driven Development pipeline: brainstorm, write-spec, write-plan, close-plan, bootstrap, the artifact validators, and the auto-validation hook.
