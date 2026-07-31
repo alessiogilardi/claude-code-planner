@@ -4,6 +4,5 @@
   "description": "Spec-Driven Development workflow: facilitated brainstorming produces a discussion log, write-spec compiles it into a tracked spec contract, write-plan extracts an unambiguous implementation plan, close-plan verifies the Definition of Done and feeds implementation learnings back into the spec.",
   "author": {
     "name": "Alessio Gilardi"
-  },
-  "hooks": "./hooks/hooks.json"
+  }
 }
