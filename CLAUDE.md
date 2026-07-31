@@ -27,7 +27,7 @@ Bump the plugin version (SemVer; `breaking` aliases `major`), from the repo root
 ```
 uv run --no-project python scripts/bump_version.py major|minor|patch|breaking "<changelog summary>"
 uv run --no-project python scripts/bump_version.py auto     # derive minor/patch from gitmoji commits since the last v-tag
-uv run --no-project python scripts/bump_version.py tag      # after committing the bump via the commit skill
+uv run --no-project python scripts/bump_version.py tag      # after committing the bump via the commit-moji skill
 uv run --no-project python scripts/bump_version.py check    # assert the version files agree
 uv run --no-project python scripts/bump_version.py verify-release  # pre-push gate brain (used by .githooks/pre-push)
 ```
@@ -40,7 +40,7 @@ uv run pytest tests/ -q
 
 It covers the validators, the hook dispatcher, and `bootstrap.py` (see `tests/` in Layout below). `.githooks/pre-commit` runs it unconditionally on every commit — even one touching only a template — after its ruff/pyright gate; a template-only edit can break a validator's regex parsing without changing a single `.py` file, which is exactly the coupling this suite exists to catch. Both the pytest gate and the pyright gate run via `uv run` (not bare `uvx`) so pyright resolves `pytest` against the `pyproject.toml` dev group instead of failing with `reportMissingImports`.
 
-Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing history. Use only the `commit` skill (`.claude/skills/commit`) to create commits; never run `git commit` directly and never use any other commit-related skill.
+Commits use gitmoji prefixes (e.g. `✨`, `🎉`) — follow the existing history. Use only the `commit-moji` skill to create commits; never run `git commit` directly and never use any other commit-related skill.
 
 ## Architecture and invariants
 
