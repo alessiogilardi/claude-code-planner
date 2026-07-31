@@ -54,8 +54,16 @@ would depend on it.
 
 ### 3. Re-verify feasibility
 
-The log may be stale. For every `path:line` reference and every architectural claim
-in `Validated Facts` and `Decisions Taken`:
+The log may be stale — and it may simply be wrong, even where nothing has drifted.
+A `path:line` resolving to real code proves the reference exists; it proves nothing
+about whether the *claim* attached to it is true. For every `path:line` reference
+and every architectural claim in `Validated Facts` and `Decisions Taken`:
+- Actively check the claim itself, not just that its reference resolves. If an AD
+  asserts something is missing ("X must be added"), search the codebase for X before
+  accepting that — the log may have misjudged what already exists. If a Constraint
+  cites a tool rule or config value, open that config and confirm the cited rule is
+  really there. Do the same for `Rejected alternatives`: the rejection reason must
+  hold against the current codebase, not just sound plausible.
 - Diff from its anchor first: `git diff <anchor-hash>..HEAD -- <path>`. An
   unchanged file carries the claim forward as-is — fresh date, new anchor
   (`@ git rev-parse --short HEAD`) — without re-reading it. Only changed
@@ -127,9 +135,15 @@ Open Questions. Confirm before finalizing.
 
 - The spec is created with `status: draft`.
 - The user signs scope (`Scope approved by user`); you assert feasibility
-  (`Feasibility asserted`) — never the reverse, never both by you.
+  (`Feasibility asserted`) — never the reverse, never both by you. Write
+  `Feasibility asserted` yourself as soon as the Feasibility Evidence section is
+  confirmed — that line is your call, not the user's, so do not leave it `pending`.
 - If everything is closed (no blocking open questions, scope approved), propose
-  promotion to `ready`. **Never self-promote** — only the user flips the status.
+  promotion to `ready`. **Never self-promote** — only the user flips the status. In
+  the same message, surface the exact `Scope approved by user` line for the user to
+  fill in (name, date): promoting to `ready` while it is still `pending` fails the
+  validation gate the moment the status changes, so do not propose the flip without
+  asking for it.
 - Once the user has promoted the spec to `ready`, you may note that
   `/write-plan` can extract an implementation plan from it. A hint, not a
   handoff: never start that work yourself.
