@@ -93,6 +93,63 @@ def test_task_missing_required_field(
     assert has_issue(issues, "ERROR", expected)
 
 
+def test_has_meaningful_test_spec_inline(validate_plan_module):
+    block = "- **Verification command:** `pytest tests/ -q`\n"
+    assert validate_plan_module.has_meaningful_test_spec(block)
+
+
+def test_has_meaningful_test_spec_fenced_block(validate_plan_module):
+    block = (
+        "**Verification command:**\n\n"
+        "```\n"
+        "uv run --no-project python scripts/bump_version.py check\n"
+        "```\n"
+    )
+    assert validate_plan_module.has_meaningful_test_spec(block)
+
+
+def test_has_meaningful_test_spec_empty_fenced_block_is_not_meaningful(
+    validate_plan_module,
+):
+    block = "**Verification command:**\n\n```\n```\n"
+    assert not validate_plan_module.has_meaningful_test_spec(block)
+
+
+def test_has_meaningful_test_spec_no_marker(validate_plan_module):
+    assert not validate_plan_module.has_meaningful_test_spec("no relevant markers here")
+
+
+def test_parse_traceability_splits_grouped_ids(validate_plan_module):
+    text = (
+        "| FR | Tasks | Status |\n"
+        "|---|---|---|\n"
+        "| AD-3 / AD-5 | T-1, T-13 | planned |\n"
+    )
+    rows = validate_plan_module.parse_traceability(text)
+    assert {row.fr_id for row in rows} == {"AD-3", "AD-5"}
+    assert all(row.tasks == ["T-1", "T-13"] for row in rows)
+    assert all(row.status == "planned" for row in rows)
+
+
+def test_parse_file_actions(validate_plan_module):
+    block = "- **Files:**\n  - `a/b.py` — create\n  - `c/d.py` — modify\n  - `e/f.py`\n"
+    actions = validate_plan_module.parse_file_actions(block)
+    assert actions == {"a/b.py": "create", "c/d.py": "modify"}
+
+
+def test_check_file_paths_create_suppressed_modify_still_warns(validate_plan_module):
+    task = validate_plan_module.Task(
+        task_id="T-1",
+        title="x",
+        files=["missing_create.py", "missing_modify.py"],
+        file_actions={"missing_create.py": "create", "missing_modify.py": "modify"},
+    )
+    issues = validate_plan_module.check_file_paths([task])
+    messages = [i.message for i in issues]
+    assert not any("missing_create.py" in m for m in messages)
+    assert any("missing_modify.py" in m for m in messages)
+
+
 def test_task_implements_nonexistent_fr(
     validate_plan_module, valid_plan_text, valid_spec_text, valid_spec_path
 ):

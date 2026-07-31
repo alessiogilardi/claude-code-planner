@@ -59,6 +59,29 @@ def test_fr_without_filled_given_when_then(validate_spec_module, valid_spec_text
     assert has_issue(issues, "ERROR", "no filled Given/When/Then")
 
 
+def test_fr_gwt_wrapped_across_lines_is_valid(validate_spec_module, valid_spec_text):
+    text = mutate(
+        valid_spec_text,
+        "- Given a valid input, when the user requests the thing, then the outcome is produced",
+        "- Given a valid input,\n"
+        "  when the user requests the thing, then the outcome is produced",
+    )
+    issues = validate_spec_module.validate(text)
+    assert not any(i.level == "ERROR" for i in issues)
+
+
+def test_fr_given_when_without_then_has_specific_message(
+    validate_spec_module, valid_spec_text
+):
+    text = mutate(
+        valid_spec_text,
+        "- Given a valid input, when the user requests the thing, then the outcome is produced",
+        "- Given a valid input, when the user requests the thing",
+    )
+    issues = validate_spec_module.validate(text)
+    assert has_issue(issues, "ERROR", "found Given/When but no Then")
+
+
 def test_ad_without_feasibility_evidence_entry(validate_spec_module, valid_spec_text):
     text = mutate(
         valid_spec_text,

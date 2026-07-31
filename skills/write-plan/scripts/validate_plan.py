@@ -50,6 +50,7 @@ class Task:
     implements: list[str] = field(default_factory=list)
     task_type: str | None = None
     files: list[str] = field(default_factory=list)
+    file_actions: dict[str, str] = field(default_factory=dict)
     has_change_description: bool = False
     has_test_spec: bool = False
 
@@ -168,17 +169,63 @@ def parse_files(block: str) -> list[str]:
     return re.findall(r"`([^`]+)`", match.group(1))
 
 
+def parse_file_actions(block: str) -> dict[str, str]:
+    """Map each Files-bullet path to its declared `create`/`modify` action.
+
+    Per the template each path is followed by ``— create`` or ``— modify``;
+    a path with no recognizable action is simply absent from the mapping.
+    """
+    match = re.search(
+        r"^-\s*\*\*Files:?\*\*\s*\n((?:^[ \t]*-.*\n?)*)",
+        block,
+        re.IGNORECASE | re.MULTILINE,
+    )
+    if not match:
+        return {}
+    actions: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        line_match = re.search(r"`([^`]+)`.*?\b(create|modify)\b", line, re.IGNORECASE)
+        if line_match:
+            actions[line_match.group(1)] = line_match.group(2).lower()
+    return actions
+
+
 def has_meaningful_test_spec(block: str) -> bool:
     """Detect a filled-in failing-test spec / characterization test / verification command.
 
     Matches the `- **Test:** ...` sub-bullet from a Failing test spec block,
-    or the alternate markers used by refactor/infra tasks per the template.
+    or the alternate markers used by refactor/infra tasks per the template —
+    either with the value inline on the same line, or (for a long shell
+    command) in a fenced code block on the line(s) immediately following the
+    marker.
     """
-    pattern = re.compile(
-        r"\*\*\s*(?:Test|Verification command|Characterization tests?)\s*:?\*\*\s*(.+)",
+    label_re = re.compile(
+        r"\*\*\s*(?:Test|Verification command|Characterization tests?)\s*:?\*\*[ \t]*(.*)",
         re.IGNORECASE,
     )
-    return any(not is_placeholder_only(value) for value in pattern.findall(block))
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        match = label_re.search(line)
+        if not match:
+            continue
+        inline_value = match.group(1).strip()
+        if inline_value:
+            if not is_placeholder_only(inline_value):
+                return True
+            continue  # placeholder-only inline value; no fenced block to fall back to
+        rest = lines[i + 1 :]
+        j = 0
+        while j < len(rest) and not rest[j].strip():
+            j += 1
+        if j < len(rest) and rest[j].strip().startswith("```"):
+            fence_body = []
+            for fenced_line in rest[j + 1 :]:
+                if fenced_line.strip().startswith("```"):
+                    break
+                fence_body.append(fenced_line)
+            if not is_placeholder_only("\n".join(fence_body)):
+                return True
+    return False
 
 
 def parse_task_block(task_id: str, title: str, block: str) -> Task:
@@ -190,6 +237,7 @@ def parse_task_block(task_id: str, title: str, block: str) -> Task:
         implements=parse_implements(block),
         task_type=parse_task_type(block),
         files=parse_files(block),
+        file_actions=parse_file_actions(block),
         has_change_description=not is_placeholder_only(change_description),
         has_test_spec=has_meaningful_test_spec(block),
     )
@@ -219,7 +267,13 @@ def parse_checklist(text: str) -> list[str]:
 
 
 def parse_traceability(text: str) -> list[TraceRow]:
-    """Parse the FR | Tasks | Status markdown table, skipping header/separator rows."""
+    """Parse the FR | Tasks | Status markdown table, skipping header/separator rows.
+
+    The first cell may group several ids that share the same tasks/status
+    (e.g. ``AD-3 / AD-5``) — each id becomes its own row rather than being
+    compared to the cell's raw text. A cell with no recognizable id (the
+    header row, or a ``---`` separator row) is skipped.
+    """
     rows: list[TraceRow] = []
     for line in text.splitlines():
         stripped = line.strip()
@@ -228,12 +282,15 @@ def parse_traceability(text: str) -> list[TraceRow]:
         cells = [c.strip() for c in stripped.strip("|").split("|")]
         if len(cells) < 3:
             continue
-        fr_id, tasks_cell, status = cells[0], cells[1], cells[2]
-        if fr_id.lower() == "fr" or set(fr_id) <= {"-", " ", ":"}:
+        fr_cell, tasks_cell, status = cells[0], cells[1], cells[2]
+        ids_in_cell = FR_AD_REF_RE.findall(fr_cell)
+        if not ids_in_cell:
             continue  # header or separator row
-        rows.append(
-            TraceRow(fr_id=fr_id, tasks=re.findall(r"T-\d+", tasks_cell), status=status)
-        )
+        tasks = re.findall(r"T-\d+", tasks_cell)
+        for kind, num in ids_in_cell:
+            rows.append(
+                TraceRow(fr_id=f"{kind.upper()}-{num}", tasks=tasks, status=status)
+            )
     return rows
 
 
@@ -434,11 +491,17 @@ def check_design_decisions(section: str | None) -> list[Issue]:
 
 
 def check_file_paths(tasks: list[Task]) -> list[Issue]:
-    """WARN on files-touched paths that do not exist on disk (relative to cwd)."""
+    """WARN on files-touched paths that do not exist on disk (relative to cwd).
+
+    A path declared `create` is expected to be absent — the task is the one
+    that will bring it into existence — so it is exempt from this warning.
+    """
     issues = []
     for task in tasks:
         for path_str in task.files:
             if "{{" in path_str or not path_str.strip():
+                continue
+            if task.file_actions.get(path_str) == "create":
                 continue
             if not Path(path_str).exists():
                 issues.append(

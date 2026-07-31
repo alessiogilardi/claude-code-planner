@@ -38,6 +38,7 @@ from pathlib import Path
 COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 PLACEHOLDER_RE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 GWT_RE = re.compile(r"\bgiven\b.+\bwhen\b.+\bthen\b", re.IGNORECASE)
+GIVEN_WHEN_RE = re.compile(r"\bgiven\b.+\bwhen\b", re.IGNORECASE)
 EVIDENCE_REF_RE = re.compile(r"`([^`\s]+?):(\d+)(?:-\d+)?`")
 VERIFIED_ANCHOR_RE = re.compile(
     r"verified\s+(\d{4})-(\d{2})-(\d{2})\s*@\s*([0-9a-fA-F]{6,40})\b", re.IGNORECASE
@@ -183,6 +184,30 @@ def check_numbering(blocks: list[IdBlock], prefix: str) -> list[Issue]:
     return issues
 
 
+def extract_logical_bullets(body: str) -> list[str]:
+    """Join each markdown bullet's wrapped continuation lines into one logical
+    line, so a Given/When/Then criterion wrapped across physical lines (as
+    the templates and existing specs do at ~90 columns) is matched as a
+    whole instead of being missed line-by-line."""
+    bullets: list[str] = []
+    current: list[str] | None = None
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("-"):
+            if current is not None:
+                bullets.append(" ".join(current))
+            current = [stripped]
+        elif stripped and current is not None:
+            current.append(stripped)
+        else:
+            if current is not None:
+                bullets.append(" ".join(current))
+                current = None
+    if current is not None:
+        bullets.append(" ".join(current))
+    return bullets
+
+
 def check_functional_requirements(section: str) -> list[Issue]:
     """Every active FR needs at least one filled-in Given/When/Then criterion."""
     blocks = parse_id_blocks(section, "FR")
@@ -192,18 +217,23 @@ def check_functional_requirements(section: str) -> list[Issue]:
     for block in blocks:
         if block.struck:
             continue
-        bullets = [
-            line for line in block.body.splitlines() if line.strip().startswith("-")
-        ]
+        bullets = extract_logical_bullets(block.body)
         if not any(
             GWT_RE.search(line) and not PLACEHOLDER_RE.search(line) for line in bullets
         ):
-            issues.append(
-                Issue(
-                    "ERROR",
-                    f"{block.block_id}: no filled Given/When/Then acceptance criterion",
+            if any(
+                GIVEN_WHEN_RE.search(line) and not PLACEHOLDER_RE.search(line)
+                for line in bullets
+            ):
+                message = (
+                    f"{block.block_id}: found Given/When but no Then in the same "
+                    "acceptance criterion"
                 )
-            )
+            else:
+                message = (
+                    f"{block.block_id}: no filled Given/When/Then acceptance criterion"
+                )
+            issues.append(Issue("ERROR", message))
     return issues
 
 

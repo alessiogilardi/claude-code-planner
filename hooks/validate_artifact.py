@@ -147,7 +147,7 @@ def resolve_source_spec(plan_path: Path, cwd: Path) -> Path | None:
     )
     if not match:
         return None
-    raw = match.group(1).strip()
+    raw = match.group(1).strip().strip("`")
     if not raw or PLACEHOLDER_RE.search(raw):
         return None
     spec_path = Path(raw)

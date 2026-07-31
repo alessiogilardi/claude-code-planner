@@ -51,6 +51,15 @@ def test_plan_missing_source_spec_header_emits_could_not_validate(run_hook, tmp_
     assert "could not validate" in result.stdout
 
 
+def test_resolve_source_spec_strips_backticks(validate_artifact_module, tmp_path):
+    spec_path = tmp_path / "0001-x.md"
+    spec_path.write_text("spec\n", encoding="utf-8")
+    plan_path = tmp_path / "0001-x-plan.md"
+    plan_path.write_text("| **Source spec** | `0001-x.md` |\n", encoding="utf-8")
+    resolved = validate_artifact_module.resolve_source_spec(plan_path, tmp_path)
+    assert resolved == spec_path
+
+
 def test_discussions_subtree_is_silent(run_hook, tmp_path):
     discussions_dir = tmp_path / "specs" / "discussions"
     discussions_dir.mkdir(parents=True)
